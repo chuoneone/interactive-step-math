@@ -1,6 +1,6 @@
 ---
 name: interactive-step-math
-description: 💻互動式步驟數學 (選項點擊填入 / 鍵盤輸入解題工具)。當使用者提供數學題目或圖片，並要求「互動式步驟數學」、「互動式數學」、「點擊版數學」、「輸入版數學」、「選項點擊填入」、「做成互動數學網頁」或要求製作互動功能時觸發。Agent 會在未指定模式或題數時主動使用 ask_question 詢問「點擊填入版 vs 鍵盤輸入版」與「生成題數」，並產出具備隨機選項洗牌、兩階段檢核按鈕、逐步解鎖、KaTeX 永不折行渲染、Tailwind 響應式佈局、Web Audio 音效與個人成績 (progress.js) 自動同步的單一 HTML 教學網頁。
+description: 💻互動式步驟數學 (選項點擊填入 / 鍵盤輸入解題工具)。當使用者提供數學題目或圖片，並要求「互動式步驟數學」、「互動式數學」、「點擊版數學」、「輸入版數學」、「選項點擊填入」、「做成互動數學網頁」或要求製作互動功能時觸發。Agent 會在未指定模式或題數時主動使用 ask_question 詢問「點擊填入版 vs 鍵盤輸入版」與「生成題數」，並產出具備隨機選項洗牌、兩階段檢核按鈕、逐步解鎖、KaTeX 永不折行渲染、Tailwind 響應式佈局、Web Audio 音效與個人成績（原生 LocalStorage 離線存檔 + 平台 progress.js 雙軌支援）的單一 HTML 教學網頁。
 ---
 
 # 💻 數學步驟式互動網頁生成大師 (interactive-step-math)
@@ -8,7 +8,7 @@ description: 💻互動式步驟數學 (選項點擊填入 / 鍵盤輸入解題�
 ## 目標
 
 將使用者提供的數學題目（一題、多題或圖片），生成完整可直接在瀏覽器運作的「選項點擊填入式」或「鍵盤輸入式」步驟解題 HTML 教學網頁。
-嚴格對齊最新標準：**前置詢問機制、滿分 100 分計分制、選項隨機洗牌 (Fisher-Yates Shuffle)、兩階段選取與獨立檢核按鈕、KaTeX 永不折行縮放 (fitProblemMath)、左右 6:6 黃金排版、個人學習成績 (progress.js) 自動同步**。
+嚴格對齊最新標準：**前置詢問機制、滿分 100 分計分制、選項隨機洗牌 (Fisher-Yates Shuffle)、兩階段選取與獨立檢核按鈕、KaTeX 永不折行縮放 (fitProblemMath)、左右 6:6 黃金排版、雙軌成績儲存（本機原生 LocalStorage 離線持久化 ＋ 平台 progress.js 雲端同步）**。
 
 ---
 
@@ -49,9 +49,9 @@ description: 💻互動式步驟數學 (選項點擊填入 / 鍵盤輸入解題�
 ### Step 3：產出完整 HTML 網頁
 - 引入專屬 icon：`<link rel="icon" href="../favicon.ico?v=20260809" type="image/x-icon">`
 - 引入 Tailwind CSS CDN、KaTeX CDN 與 Canvas Confetti
-- `</body>` 前引入 `progress.js` 並於完成時呼叫 `recordExercise`
+- 包含雙軌成績儲存函式（本機 LocalStorage + progress.js）
 
-### Step 4：整合至單元首頁與全站搜尋
+### Step 4：整合至單元首頁與全站搜尋（若在教學專案環境中）
 1. 存入 `math/` 資料夾（如 `G7S1-1-3-01.html`、`G7S1-1-3-quiz.html`）。
 2. 在年級首頁（如 `7.html`）新增按鈕。
 3. 在 `search-data.js` 登錄全站搜尋關鍵字。
@@ -122,18 +122,41 @@ function shuffleArray(arr) {
 
 ---
 
-## 📊 個人學習成績與進度自動記錄規範 (progress.js)
+## 📊 雙軌成績儲存規範 (Dual-Track Storage Architecture)
+
+為確保網頁**既能 100% 獨立離線運行（零外部依賴，即使其他人 clone 專案或在沒有 Firebase 的環境也能自動儲存成績至瀏覽器 LocalStorage）**，又能在完整平台環境中**無縫橋接 Firebase 雲端與金幣/能量系統**，所有產出的 HTML 必須採用以下雙軌儲存實作：
 
 ```html
-<!-- 米克師進度追蹤庫相容 -->
+<!-- 若在教學專案環境中，引入進度庫（若無此檔案亦不影響執行） -->
 <script src="../progress.js"></script>
 ```
+
 ```javascript
-if (window.spedProgress && typeof window.spedProgress.recordExercise === 'function') {
-  window.spedProgress.recordExercise(score, 100, document.title, {
-    unitName: 'Ch1 整數運算',
-    conceptName: document.title,
-    subject: 'math'
-  });
+function saveQuizResult(score, total, quizTitle) {
+  // 軌道 1：平台進度庫與 Firebase 雲端同步（若環境存在 progress.js 則自動啟用）
+  if (window.spedProgress && typeof window.spedProgress.recordExercise === 'function') {
+    window.spedProgress.recordExercise(score, total, quizTitle, {
+      unitName: '數學互動解題',
+      conceptName: quizTitle,
+      subject: 'math'
+    });
+  }
+
+  // 軌道 2：本機原生 LocalStorage 獨立儲存（零依賴，任何人離線/獨立開啟皆能自動保存成績）
+  try {
+    const STORAGE_KEY = 'interactive_math_records';
+    const records = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    records.unshift({
+      title: quizTitle || document.title,
+      score: score,
+      total: total,
+      percent: total > 0 ? Math.round((score / total) * 100) : 0,
+      time: new Date().toISOString()
+    });
+    if (records.length > 100) records.length = 100;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+  } catch (e) {
+    console.warn('LocalStorage save failed:', e);
+  }
 }
 ```
