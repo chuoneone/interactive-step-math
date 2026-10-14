@@ -1,0 +1,1132 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <link rel="icon" type="image/x-icon" sizes="64x64" href="../favicon.ico?v=20260809">
+
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>範例・點擊填入版 數位學習單</title>
+  
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- KaTeX CSS & JS -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+
+  <!-- Google Font: Inter & Noto Sans TC -->
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;600;800;900&display=swap" rel="stylesheet">
+
+  <style>
+    body {
+      font-family: 'Noto Sans TC', sans-serif;
+      background-color: #f8fafc;
+      color: #1e293b;
+    }
+
+    /* 數學算式與 Slot 規範 CSS */
+    .math-line {
+      font-size: 24px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      line-height: 1.8;
+      margin: 8px 0;
+    }
+    
+    .math, .math-display {
+      display: inline-flex;
+      align-items: center;
+      vertical-align: middle;
+    }
+    
+    .math-display {
+      justify-content: center;
+      width: 100%;
+      overflow-x: auto;
+      padding: 4px 0;
+    }
+    
+    .katex {
+      font-size: 1.25em;
+      white-space: nowrap !important;
+    }
+
+    /* 題目原式永不換行 + 大字級 + 動態自適應等比縮放 */
+    #q-math-display {
+      white-space: nowrap !important;
+      width: 100%;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 84px;
+    }
+
+    #q-math-display, #q-math-display * {
+      white-space: nowrap !important;
+    }
+
+    #q-math-display .katex {
+      font-size: 2.3em !important;
+      font-weight: 800;
+      white-space: nowrap !important;
+      display: inline-block !important;
+      transform-origin: center center;
+      transition: transform 0.1s ease-out;
+      color: #0f172a !important;
+    }
+
+    #q-math-display .katex-html {
+      white-space: nowrap !important;
+      display: inline-flex !important;
+      align-items: center;
+    }
+
+    #q-math-display .katex-html .base {
+      white-space: nowrap !important;
+    }
+    
+    .slot {
+      min-width: 48px;
+      min-height: 40px;
+      padding: 2px 10px;
+      border: 2.5px solid #93c5fd;
+      border-radius: 10px;
+      background: #eff6ff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: #1d4ed8;
+      cursor: pointer;
+      font-size: 20px;
+      font-weight: 800;
+      transition: all 0.15s ease;
+      user-select: none;
+      vertical-align: middle;
+    }
+    
+    .slot.active {
+      animation: pulseSlot 1s infinite;
+      background: #dbeafe;
+      border-color: #2563eb;
+    }
+    
+    .slot.correct {
+      background: #dcfce7;
+      border-color: #22c55e;
+      color: #166534;
+      cursor: default;
+    }
+
+    .slot.error {
+      background: #fef2f2;
+      border-color: #ef4444;
+      color: #991b1b;
+    }
+
+    @keyframes pulseSlot {
+      0% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.45); }
+      70% { box-shadow: 0 0 0 8px rgba(37, 99, 235, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0); }
+    }
+
+    /* 橫向捲軸優化 */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* 按鈕與卡片效果 */
+    .option-btn {
+      transition: all 0.15s ease;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+    }
+    .option-btn:active {
+      transform: translateY(2px);
+      box-shadow: none;
+    }
+
+    /* 勾勾與動畫 */
+    @keyframes checkPop {
+      0% { transform: scale(0); opacity: 0; }
+      80% { transform: scale(1.2); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-check {
+      animation: checkPop 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- 頂部固定導覽列：整合單元標題、題號切換、得分與計時器於同一行 (極簡乾淨) -->
+  <header class="bg-indigo-900 text-white sticky top-0 z-40 shadow-md">
+    <div class="max-w-7xl mx-auto px-3 sm:px-4 py-2 flex items-center justify-between gap-2 sm:gap-4">
+      
+      <!-- 左側：單元標題 -->
+      <div class="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+        <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-white whitespace-nowrap">
+          範例・點擊填入版
+        </h1>
+      </div>
+
+      <!-- 中間：題號切換按鈕組 (同一行，支援橫向滑動) -->
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 px-1 min-w-0 flex-1 justify-center sm:justify-start" id="q-nav-container">
+        <!-- 題目按鈕由 JS 動態生成 -->
+      </div>
+
+      <!-- 右側資訊：滿分 100 分分數與計時器 -->
+      <div class="flex items-center gap-2 sm:gap-3 bg-indigo-950/80 px-2.5 sm:px-3 py-1 rounded-xl border border-indigo-700/50 text-xs sm:text-sm flex-shrink-0">
+        <div class="flex items-center gap-1">
+          <span class="text-amber-400 font-bold hidden sm:inline">得分:</span>
+          <span id="score-display" class="text-base sm:text-lg font-black text-amber-300">0</span>
+          <span class="text-[11px] sm:text-xs text-indigo-300 font-bold">/ 100</span>
+        </div>
+        <div class="h-3.5 w-[1px] bg-indigo-700"></div>
+        <div class="flex items-center gap-1">
+          <span class="text-indigo-300 text-xs">⏱️</span>
+          <span id="timer-display" class="font-mono text-xs sm:text-sm font-bold text-emerald-400">07:00</span>
+        </div>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- 主內容區域：左右雙欄黃金佈局 (桌機: 左題目卡片 右步驟 / 手機: 上題目 下步驟) -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-5 grid grid-cols-1 md:grid-cols-12 gap-5">
+    
+    <!-- 左側：題目卡片 (Desktop Sticky, 6 欄) -->
+    <section class="md:col-span-6 lg:col-span-6">
+      <div class="sticky top-16 bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-slate-200">
+        
+        <!-- 題型判定標籤 -->
+        <div class="mb-3">
+          <span id="q-category" class="inline-block bg-blue-100 text-blue-800 text-xs font-bold px-3 py-1 rounded-full border border-blue-200">
+            題型判定：載入中...
+          </span>
+        </div>
+
+        <!-- 題目序號與標題 -->
+        <h2 id="q-title" class="text-xl sm:text-2xl font-black text-slate-800 mb-3 flex items-center gap-2">
+          題目載入中...
+        </h2>
+
+        <p id="q-desc" class="text-lg sm:text-xl font-bold text-slate-700 leading-relaxed mb-4"></p>
+
+        <!-- 題目本體 display (永不換行，動態等比縮放) -->
+        <div id="q-math-box" class="px-3.5 py-4 sm:px-5 sm:py-5 bg-slate-50 rounded-2xl border border-slate-200 text-center mb-4">
+          <div id="q-math-display" class="font-bold text-slate-900"></div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- 右側：互動解題步驟區域 (6 欄) -->
+    <section class="md:col-span-6 lg:col-span-6 flex flex-col gap-4">
+      
+      <!-- 步驟堆疊區 -->
+      <div id="steps-container" class="flex flex-col gap-3">
+        <!-- 步驟卡片將由 JS 動態生成與解鎖 -->
+      </div>
+
+    </section>
+  </main>
+
+  <!-- 全部完成 / 時間到 彈出視窗 (滿分 100 分結算) -->
+  <div id="completion-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 text-center shadow-2xl border border-slate-100 transform transition-all">
+      <div class="w-20 h-20 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-4 text-4xl shadow-inner">
+        🎉
+      </div>
+      <h3 class="text-2xl font-black text-slate-800 mb-2">學習單完成！</h3>
+      <p class="text-slate-600 text-sm mb-6">太棒了！你已經完成了所有的練習題目。</p>
+      
+      <div class="bg-slate-50 rounded-2xl p-4 mb-6 grid grid-cols-2 gap-4 border border-slate-200">
+        <div>
+          <span class="text-xs text-slate-400 font-bold block mb-1">最終總得分</span>
+          <span id="modal-score" class="text-3xl font-black text-blue-600">0</span> / <span class="text-3xl font-black text-slate-500">100</span> 分
+        </div>
+        <div>
+          <span class="text-xs text-slate-400 font-bold block mb-1">所用時間</span>
+          <span id="modal-time" class="text-2xl font-extrabold text-slate-700">00:00</span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <button id="btn-restart" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-xl shadow-md transition">
+          🔄 再做一次
+        </button>
+        <button id="btn-close-modal" class="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold py-3 px-4 rounded-xl transition">
+          關閉視窗
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // --- 題目資料集 ---
+    const questionsData = [
+  {
+    "id": 1,
+    "type": "題型：單行算式＋選擇",
+    "desc": "下列何者是 4 的倍數？(A) 3714　(B) 5628　(C) 8210",
+    "latex": "",
+    "steps": [
+      {
+        "instruction": "分別找出末兩位數：",
+        "template": "(A) 3714 ➜[slot0]\n(B) 5628 ➜[slot1]\n(C) 8210 ➜[slot2]",
+        "slotsCount": 3,
+        "answers": [
+          "14",
+          "28",
+          "10"
+        ],
+        "options": [
+          [
+            "14",
+            "37",
+            "82",
+            "56"
+          ],
+          [
+            "28",
+            "71",
+            "10",
+            "37"
+          ],
+          [
+            "10",
+            "62",
+            "71",
+            "56"
+          ]
+        ]
+      },
+      {
+        "instruction": "末兩位數是 4 的倍數的是：",
+        "template": "答：（[slot0]）",
+        "slotsCount": 1,
+        "answers": [
+          "B"
+        ],
+        "options": [
+          [
+            "A",
+            "B",
+            "C"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": 2,
+    "type": "題型：多行算式（\\n 換行）",
+    "desc": "列出 12 的所有因數，並寫出質因數。",
+    "latex": "12",
+    "steps": [
+      {
+        "instruction": "用成對乘法找因數：",
+        "template": " 1 \\times [slot0] =12 \n 2 \\times [slot1] =12 \n 3 \\times [slot2] =12 ",
+        "slotsCount": 3,
+        "answers": [
+          "12",
+          "6",
+          "4"
+        ],
+        "options": [
+          [
+            "12",
+            "14",
+            "6",
+            "4"
+          ],
+          [
+            "6",
+            "11",
+            "4",
+            "12"
+          ],
+          [
+            "4",
+            "12",
+            "6",
+            "14"
+          ]
+        ]
+      },
+      {
+        "instruction": "由小到大寫出所有因數：",
+        "template": "[slot0] , [slot1] , [slot2] , [slot3] , [slot4] , [slot5]",
+        "slotsCount": 6,
+        "answers": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "6",
+          "12"
+        ],
+        "options": [
+          [
+            "1",
+            "2",
+            "8",
+            "6"
+          ],
+          [
+            "2",
+            "7",
+            "8",
+            "12"
+          ],
+          [
+            "3",
+            "6",
+            "7",
+            "12"
+          ],
+          [
+            "4",
+            "12",
+            "5",
+            "6"
+          ],
+          [
+            "6",
+            "4",
+            "1",
+            "5"
+          ],
+          [
+            "12",
+            "1",
+            "6",
+            "7"
+          ]
+        ]
+      },
+      {
+        "instruction": "其中是質數的（質因數）：",
+        "template": "[slot0] , [slot1]",
+        "slotsCount": 2,
+        "answers": [
+          "2",
+          "3"
+        ],
+        "options": [
+          [
+            "2",
+            "3",
+            "6",
+            "4"
+          ],
+          [
+            "3",
+            "4",
+            "2",
+            "1"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": 3,
+    "type": "題型：除法餘數＋○／✕",
+    "desc": "判別下列敘述是否正確：15 是 235 的因數。",
+    "latex": "",
+    "steps": [
+      {
+        "instruction": "用大的數 ÷ 小的數，算出商和餘數：",
+        "template": " 235 \\div 15 = [slot0] \\cdots\\cdots [slot1]",
+        "slotsCount": 2,
+        "answers": [
+          "15",
+          "10"
+        ],
+        "options": [
+          [
+            "15",
+            "17",
+            "10",
+            "13"
+          ],
+          [
+            "10",
+            "16",
+            "13",
+            "15"
+          ]
+        ]
+      },
+      {
+        "instruction": "判斷敘述是否正確：",
+        "template": "15 是 235 的因數。　（[slot0]）",
+        "slotsCount": 1,
+        "answers": [
+          "✕"
+        ],
+        "options": [
+          [
+            "○",
+            "✕"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": 4,
+    "type": "題型：勾選題（可複選）",
+    "desc": "下列各數中，哪些是 $2^2\\times3^3\\times5$ 的因數？請勾選。",
+    "latex": "2^2\\times3^3\\times5",
+    "steps": [
+      {
+        "type": "check",
+        "instruction": "勾出所有因數（可複選）：",
+        "choices": [
+          "2\\times3",
+          "2^3",
+          "3^2\\times5",
+          "2\\times7",
+          "5^2",
+          "2^2\\times3^3\\times5",
+          "2^2\\times3",
+          "3^4"
+        ],
+        "answers": [
+          0,
+          2,
+          5,
+          6
+        ]
+      }
+    ]
+  }
+];
+
+    // 計算整份學習單的總步驟數，供 100 分等比例換算
+    const totalStepsInQuiz = questionsData.reduce((acc, q) => acc + q.steps.length, 0);
+
+    // --- 狀態管理變數 ---
+    // --- 隨機打亂陣列 (Fisher-Yates Shuffle) ---
+    function shuffleArray(arr) {
+      const newArr = [...arr];
+      for (let i = newArr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [newArr[i], newArr[j]] = [newArr[j], newArr[i]];
+      }
+      return newArr;
+    }
+
+    let currentQuestionIndex = 0;
+    let userState = {
+      score: 0,
+      correctStepsCount: 0, // 零失誤一次答對的步驟總數
+      completedQuestions: new Set(),
+      progress: {}
+    };
+
+    let timerInterval = null;
+    const TIME_LIMIT = 7 * 60;
+    let secondsLeft = TIME_LIMIT;
+
+    // --- Web Audio 音效產生器 ---
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    
+    function playSound(type) {
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      if (type === 'correct') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(587.33, now); // D5
+        osc.frequency.setValueAtTime(880, now + 0.1); // A5
+        gain.gain.setValueAtTime(0.2, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
+        osc.start(now);
+        osc.stop(now + 0.35);
+      } else if (type === 'error') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(150, now);
+        osc.frequency.linearRampToValueAtTime(110, now + 0.2);
+        gain.gain.setValueAtTime(0.2, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+        osc.start(now);
+        osc.stop(now + 0.25);
+      } else if (type === 'complete') {
+        const freqs = [523.25, 659.25, 783.99, 1046.50];
+        freqs.forEach((f, i) => {
+          const o = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          o.type = 'triangle';
+          o.frequency.setValueAtTime(f, now + i * 0.08);
+          g.gain.setValueAtTime(0.15, now + i * 0.08);
+          g.gain.exponentialRampToValueAtTime(0.01, now + i * 0.08 + 0.5);
+          o.connect(g);
+          g.connect(audioCtx.destination);
+          o.start(now + i * 0.08);
+          o.stop(now + i * 0.08 + 0.5);
+        });
+      }
+    }
+
+    // 震動回饋 (行動裝置)
+    function triggerHaptic(type) {
+      if (!navigator.vibrate) return;
+      if (type === 'correct') navigator.vibrate(40);
+      else if (type === 'error') navigator.vibrate([60, 40, 60]);
+    }
+
+    // --- 計時器 ---
+    function startTimer() {
+      clearInterval(timerInterval);
+      updateTimerDisplay();
+      timerInterval = setInterval(() => {
+        secondsLeft--;
+        updateTimerDisplay();
+        if (secondsLeft <= 0) {
+          clearInterval(timerInterval);
+          showCompletionModal(true);
+        }
+      }, 1000);
+    }
+
+    function updateTimerDisplay() {
+      const mins = Math.floor(secondsLeft / 60);
+      const secs = secondsLeft % 60;
+      const str = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      const el = document.getElementById('timer-display');
+      if (el) el.textContent = str;
+    }
+
+    // --- 動態字級縮放：確保題目永遠單行不換行 ---
+    function fitProblemMath() {
+      const container = document.getElementById('q-math-display');
+      if (!container) return;
+      const katexElem = container.querySelector('.katex');
+      if (!katexElem) return;
+
+      katexElem.style.transform = 'none';
+      
+      const availableWidth = container.clientWidth - 16;
+      const naturalWidth = katexElem.scrollWidth || katexElem.offsetWidth;
+      
+      if (naturalWidth > availableWidth && naturalWidth > 0 && availableWidth > 0) {
+        const scaleRatio = availableWidth / naturalWidth;
+        katexElem.style.transform = `scale(${Math.max(scaleRatio, 0.45)})`;
+      }
+    }
+
+    window.addEventListener('resize', () => {
+      fitProblemMath();
+    });
+
+    // --- 題目導覽列渲染 ---
+    function renderNav() {
+      const navContainer = document.getElementById('q-nav-container');
+      navContainer.innerHTML = '';
+
+      questionsData.forEach((q, idx) => {
+        const btn = document.createElement('button');
+        const isCurrent = idx === currentQuestionIndex;
+        const isCompleted = userState.completedQuestions.has(q.id);
+
+        btn.className = `flex-shrink-0 px-2.5 sm:px-3 py-1 rounded-lg text-xs md:text-sm font-black transition-all flex items-center gap-1 ${
+          isCurrent 
+            ? 'bg-amber-400 text-indigo-950 shadow-md scale-105 ring-2 ring-amber-300' 
+            : isCompleted
+              ? 'bg-emerald-600/80 hover:bg-emerald-600 text-white'
+              : 'bg-indigo-700/60 hover:bg-indigo-700 text-indigo-100'
+        }`;
+
+        let statusIcon = '';
+        if (isCompleted) {
+          statusIcon = '<span class="text-emerald-200">✓</span>';
+        }
+
+        btn.innerHTML = `${statusIcon}<span>Q${idx + 1}</span>`;
+        btn.onclick = () => switchQuestion(idx);
+        navContainer.appendChild(btn);
+      });
+    }
+
+    // --- 切換題目 ---
+    function switchQuestion(index) {
+      if (index < 0 || index >= questionsData.length) return;
+      currentQuestionIndex = index;
+      renderNav();
+      renderCurrentQuestion();
+    }
+
+    // --- 渲染當前題目卡片與步驟卡片 ---
+    function renderCurrentQuestion() {
+      const q = questionsData[currentQuestionIndex];
+      
+      // 1. 設定左側基本資訊
+      document.getElementById('q-category').textContent = q.type;
+      document.getElementById('q-title').innerHTML = `
+        <span class="text-blue-600 font-extrabold">第 ${currentQuestionIndex + 1} 題</span>
+      `;
+      document.getElementById('q-desc').innerHTML = richText(q.desc || '');
+      document.getElementById('q-math-box').classList.toggle('hidden', !q.latex);
+
+      // 2. 渲染題目數學式 (KaTeX)
+      const mathDisplay = document.getElementById('q-math-display');
+      mathDisplay.innerHTML = '';
+      if (window.katex) {
+        katex.render(q.latex, mathDisplay, {
+          throwOnError: false,
+          displayMode: true
+        });
+        setTimeout(fitProblemMath, 30);
+      } else {
+        mathDisplay.textContent = q.latex;
+      }
+
+      // 3. 初始化進度狀態 (含步驟答錯記錄)
+      if (userState.progress[q.id] === undefined) {
+        userState.progress[q.id] = {
+          currentStep: 0,
+          currentSlotIndex: 0,
+          userSlotValues: {},
+          stepMistakes: {} // 記錄各步驟是否有點錯過
+        };
+      }
+
+      const qProgress = userState.progress[q.id];
+
+      // 4. 渲染右側步驟堆疊
+      const stepsContainer = document.getElementById('steps-container');
+      stepsContainer.innerHTML = '';
+
+      q.steps.forEach((step, sIdx) => {
+        const isUnlocked = sIdx <= qProgress.currentStep;
+        const isCurrentActiveStep = sIdx === qProgress.currentStep;
+        const isStepCompleted = sIdx < qProgress.currentStep || userState.completedQuestions.has(q.id);
+
+        const stepCard = document.createElement('div');
+        stepCard.id = `step-card-${sIdx}`;
+        stepCard.className = `p-4 sm:p-5 rounded-2xl border transition-all duration-300 ${
+          isUnlocked 
+            ? isCurrentActiveStep 
+              ? 'bg-white border-blue-400 shadow-md ring-2 ring-blue-100'
+              : 'bg-white/80 border-slate-200' 
+            : 'bg-slate-100/60 border-dashed border-slate-300 opacity-60 pointer-events-none'
+        }`;
+
+        // 步驟標頭
+        const header = document.createElement('div');
+        header.className = 'flex items-center justify-between gap-2 mb-2.5';
+        header.innerHTML = `
+          <div class="flex items-center gap-2">
+            <span class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-black ${
+              isStepCompleted 
+                ? 'bg-emerald-500 text-white' 
+                : isCurrentActiveStep
+                  ? 'bg-blue-600 text-white animate-pulse'
+                  : 'bg-slate-300 text-slate-600'
+            }">
+              ${isStepCompleted ? '✓' : sIdx + 1}
+            </span>
+            <span class="text-xs sm:text-sm font-extrabold ${isUnlocked ? 'text-slate-800' : 'text-slate-400'}">
+              ${step.instruction}
+            </span>
+          </div>
+          ${isUnlocked && !isStepCompleted ? '<span class="text-[11px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-100">進行中</span>' : ''}
+          ${isStepCompleted ? '<span class="text-[11px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-100">已完成</span>' : ''}
+        `;
+        stepCard.appendChild(header);
+
+        // 勾選題（可複選）
+        if (isUnlocked && step.type === 'check') {
+          stepCard.appendChild(renderCheckStep(q, sIdx, step, isCurrentActiveStep, isStepCompleted));
+          stepsContainer.appendChild(stepCard);
+          return;
+        }
+
+        // 步驟算式與 Slot 格子
+        if (isUnlocked) {
+          const mathBody = document.createElement('div');
+          mathBody.className = 'bg-slate-50 rounded-xl p-3 sm:p-3.5 border border-slate-200 flex flex-wrap items-center gap-2 my-2.5 text-base sm:text-lg font-bold text-slate-800';
+
+          if (step.template) {
+            const parts = step.template.split(/(\[slot\d+\]|\n)/g);
+            parts.forEach(part => {
+              const match = part.match(/\[slot(\d+)\]/);
+              if (part === '\n') {
+                const br = document.createElement('div');
+                br.className = 'basis-full h-0';
+                mathBody.appendChild(br);
+              } else if (match) {
+                const slotIndex = parseInt(match[1], 10);
+                const slotEl = createSlotElement(q.id, sIdx, slotIndex, step, isCurrentActiveStep, isStepCompleted);
+                mathBody.appendChild(slotEl);
+              } else if (part) {
+                const span = document.createElement('span');
+                span.className = 'math-render-part';
+                mathBody.appendChild(span);
+                
+                if (window.katex && /[\\[\]{}^_=]/.test(part) && !/[\u4e00-\u9fa5]/.test(part)) {
+                  katex.render(part, span, { throwOnError: false });
+                } else {
+                  span.textContent = part;
+                }
+              }
+            });
+          } else {
+            if (step.latexPrefix) {
+              const prefixSpan = document.createElement('span');
+              prefixSpan.className = 'mr-1';
+              mathBody.appendChild(prefixSpan);
+              if (window.katex) {
+                katex.render(step.latexPrefix, prefixSpan, { throwOnError: false });
+              } else {
+                prefixSpan.textContent = step.latexPrefix;
+              }
+            }
+
+            for (let slotIdx = 0; slotIdx < step.slotsCount; slotIdx++) {
+              const slotEl = createSlotElement(q.id, sIdx, slotIdx, step, isCurrentActiveStep, isStepCompleted);
+              mathBody.appendChild(slotEl);
+            }
+          }
+
+          stepCard.appendChild(mathBody);
+
+          // 渲染可選按鈕 (所有題目包含第 7 題皆為點擊模式，選項全面隨機洗牌)
+          if (isCurrentActiveStep && !userState.completedQuestions.has(q.id)) {
+            const optionsContainer = document.createElement('div');
+            optionsContainer.className = 'mt-3 pt-3 border-t border-slate-100 flex flex-col gap-2';
+
+            const optTitle = document.createElement('div');
+            optTitle.className = 'text-xs font-bold text-slate-500 flex items-center gap-1';
+            optTitle.innerHTML = '<span>👇 點擊下方選項填入空格：</span>';
+            optionsContainer.appendChild(optTitle);
+
+            const buttonsGrid = document.createElement('div');
+            buttonsGrid.className = 'flex flex-wrap gap-2 sm:gap-2.5';
+
+            let curSlot = qProgress.currentSlotIndex;
+            let currentOptions = step.options;
+            if (Array.isArray(step.options[0])) {
+              currentOptions = step.options[curSlot] || step.options[0];
+            }
+
+            // 使用緩存的洗牌結果，確保點錯訂正時按鈕不瞬間亂跳
+            if (!qProgress.shuffledOptions) {
+              qProgress.shuffledOptions = {};
+            }
+            const optKey = `${sIdx}-${curSlot}`;
+            if (!qProgress.shuffledOptions[optKey]) {
+              qProgress.shuffledOptions[optKey] = shuffleArray(currentOptions);
+            }
+            const shuffledOptions = qProgress.shuffledOptions[optKey];
+
+            shuffledOptions.forEach(optVal => {
+              const optBtn = document.createElement('button');
+              optBtn.className = 'option-btn bg-white hover:bg-blue-50 active:bg-blue-100 border-2 border-slate-200 hover:border-blue-400 text-slate-800 hover:text-blue-700 font-extrabold text-base sm:text-lg px-4 py-2 rounded-xl transition';
+              
+              if (typeof optVal === 'string' && (optVal.includes('\\') || optVal.includes('^')) && !/[\u4e00-\u9fa5]/.test(optVal)) {
+                if (window.katex) {
+                  katex.render(optVal, optBtn, { throwOnError: false });
+                } else {
+                  optBtn.textContent = optVal;
+                }
+              } else {
+                optBtn.textContent = optVal;
+              }
+
+              optBtn.onclick = () => handleOptionClick(q, sIdx, curSlot, optVal);
+              buttonsGrid.appendChild(optBtn);
+            });
+
+            optionsContainer.appendChild(buttonsGrid);
+            stepCard.appendChild(optionsContainer);
+          }
+        } else {
+          const lockedTip = document.createElement('div');
+          lockedTip.className = 'text-xs text-slate-400 font-medium italic py-2';
+          lockedTip.textContent = '🔒 完成上一解題步驟後即刻解鎖';
+          stepCard.appendChild(lockedTip);
+        }
+
+        stepsContainer.appendChild(stepCard);
+      });
+    }
+
+    // 文字中的 $...$ 轉 KaTeX
+    function richText(text) {
+      return String(text).split(/(\$[^$]+\$)/g).map(p => {
+        if (p.length > 1 && p.startsWith('$') && p.endsWith('$') && window.katex) {
+          return katex.renderToString(p.slice(1, -1), { throwOnError: false });
+        }
+        return p;
+      }).join('');
+    }
+
+    // 勾選題：點選項切換勾選，按「檢核答案」一次判定（全部勾對才算對）
+    function renderCheckStep(q, sIdx, step, isActive, isDone) {
+      const qProgress = userState.progress[q.id];
+      if (!qProgress.checkSel) qProgress.checkSel = {};
+      const sel = qProgress.checkSel[sIdx] || (qProgress.checkSel[sIdx] = []);
+      const wrap = document.createElement('div');
+      wrap.className = 'flex flex-col gap-2 my-2.5';
+      step.choices.forEach((c, ci) => {
+        const on = isDone ? step.answers.includes(ci) : sel.includes(ci);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = `chk-${sIdx}-${ci}`;
+        btn.className = 'option-btn flex items-center gap-3 text-left bg-white border-2 rounded-xl px-4 py-2.5 font-extrabold text-base sm:text-lg transition ' +
+          (on ? (isDone ? 'border-emerald-400 bg-emerald-50' : 'border-blue-500 bg-blue-50 ring-4 ring-blue-100') : 'border-slate-200 hover:border-blue-400 hover:bg-blue-50');
+        btn.innerHTML = `<span class="w-6 h-6 rounded-md border-2 flex items-center justify-center text-sm text-white ${on ? (isDone ? 'bg-emerald-500 border-emerald-500' : 'bg-blue-600 border-blue-600') : 'border-slate-400'}">${on ? '✓' : ''}</span>` +
+          `<span class="text-slate-500">(${String.fromCharCode(65 + ci)})</span><span class="whitespace-nowrap">${window.katex ? katex.renderToString(c, { throwOnError: false }) : c}</span>`;
+        if (isActive && !isDone) {
+          btn.onclick = () => {
+            const i = sel.indexOf(ci);
+            if (i >= 0) sel.splice(i, 1); else sel.push(ci);
+            renderCurrentQuestion();
+          };
+        } else {
+          btn.disabled = true;
+        }
+        wrap.appendChild(btn);
+      });
+      if (isActive && !isDone) {
+        const bar = document.createElement('div');
+        bar.className = 'mt-3 pt-3 border-t border-slate-100 flex items-center gap-3';
+        const go = document.createElement('button');
+        go.type = 'button';
+        go.className = 'bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-extrabold px-5 py-2 rounded-xl transition';
+        go.textContent = '檢核答案';
+        go.disabled = sel.length === 0;
+        go.onclick = () => handleCheckStep(q, sIdx);
+        const msg = document.createElement('span');
+        msg.id = `chk-msg-${sIdx}`;
+        msg.className = 'text-sm font-bold text-rose-500';
+        bar.appendChild(go);
+        bar.appendChild(msg);
+        wrap.appendChild(bar);
+      }
+      return wrap;
+    }
+
+    function handleCheckStep(q, sIdx) {
+      const step = q.steps[sIdx];
+      const qProgress = userState.progress[q.id];
+      const sel = qProgress.checkSel[sIdx] || [];
+      const ok = sel.length === step.answers.length && step.answers.every(a => sel.includes(a));
+      if (!ok) {
+        playSound('error');
+        triggerHaptic('error');
+        qProgress.stepMistakes[sIdx] = true;
+        const msg = document.getElementById(`chk-msg-${sIdx}`);
+        if (msg) msg.textContent = '✖ 還不對喔，再檢查一次！';
+        return;
+      }
+      playSound('correct');
+      triggerHaptic('correct');
+      if (!qProgress.stepMistakes[sIdx]) {
+        userState.correctStepsCount++;
+        userState.score = Math.round((userState.correctStepsCount / totalStepsInQuiz) * 100);
+        updateScoreDisplay();
+      }
+      if (sIdx + 1 < q.steps.length) {
+        qProgress.currentStep = sIdx + 1;
+        qProgress.currentSlotIndex = 0;
+        renderCurrentQuestion();
+      } else {
+        handleQuestionComplete(q);
+      }
+    }
+
+    // 建立填空 Slot 元素
+    function createSlotElement(qId, sIdx, slotIdx, step, isCurrentActiveStep, isStepCompleted) {
+      const qProgress = userState.progress[qId];
+      const slotEl = document.createElement('span');
+      slotEl.id = `slot-${sIdx}-${slotIdx}`;
+      
+      const isSlotTarget = isCurrentActiveStep && slotIdx === qProgress.currentSlotIndex && !isStepCompleted;
+      const userVal = (qProgress.userSlotValues[sIdx] && qProgress.userSlotValues[sIdx][slotIdx]) || (isStepCompleted ? step.answers[slotIdx] : null);
+
+      slotEl.className = `slot ${
+        userVal 
+          ? 'correct font-black text-slate-900' 
+          : isSlotTarget 
+            ? 'active' 
+            : 'border-slate-300 bg-slate-100/80 text-slate-400'
+      }`;
+
+      if (userVal) {
+        if (typeof userVal === 'string' && (userVal.includes('\\') || userVal.includes('^')) && !/[\u4e00-\u9fa5]/.test(userVal) && window.katex) {
+          katex.render(userVal, slotEl, { throwOnError: false });
+        } else {
+          slotEl.textContent = userVal;
+        }
+      } else {
+        slotEl.textContent = '?';
+      }
+
+      return slotEl;
+    }
+
+    // --- 處理選項點擊驗證與滿分 100 分計分機制 ---
+    function handleOptionClick(question, stepIndex, slotIndex, selectedValue) {
+      const step = question.steps[stepIndex];
+      const correctAnswer = step.answers[slotIndex];
+      const qProgress = userState.progress[question.id];
+      const slotEl = document.getElementById(`slot-${stepIndex}-${slotIndex}`);
+
+      if (String(selectedValue) === String(correctAnswer)) {
+        // --- 答對處理 ---
+        playSound('correct');
+        triggerHaptic('correct');
+
+        if (!qProgress.userSlotValues[stepIndex]) {
+          qProgress.userSlotValues[stepIndex] = [];
+        }
+        qProgress.userSlotValues[stepIndex][slotIndex] = selectedValue;
+
+        if (slotEl) {
+          slotEl.className = 'slot correct font-black text-slate-900';
+          if (typeof selectedValue === 'string' && (selectedValue.includes('\\') || selectedValue.includes('^')) && !/[\u4e00-\u9fa5]/.test(selectedValue) && window.katex) {
+            katex.render(selectedValue, slotEl, { throwOnError: false });
+          } else {
+            slotEl.textContent = selectedValue;
+          }
+        }
+
+        const totalSlotsInStep = step.slotsCount || (step.template ? (step.template.match(/\[slot\d+\]/g) || []).length : step.answers.length);
+        if (slotIndex + 1 < totalSlotsInStep) {
+          qProgress.currentSlotIndex = slotIndex + 1;
+          renderCurrentQuestion();
+        } else {
+          // 該步驟所有 slot 填寫完成！
+          // 計分機制（滿分100分）：只要該步驟零失誤（未曾點錯過），便增加正確步驟數並等比例折算為 100 分制！
+          if (!qProgress.stepMistakes || !qProgress.stepMistakes[stepIndex]) {
+            userState.correctStepsCount++;
+            userState.score = Math.round((userState.correctStepsCount / totalStepsInQuiz) * 100);
+            updateScoreDisplay();
+          }
+
+          if (stepIndex + 1 < question.steps.length) {
+            qProgress.currentStep = stepIndex + 1;
+            qProgress.currentSlotIndex = 0;
+            renderCurrentQuestion();
+          } else {
+            handleQuestionComplete(question);
+          }
+        }
+      } else {
+        // --- 答錯處理 ---
+        playSound('error');
+        triggerHaptic('error');
+
+        // 標記該步驟曾經點錯，喪失該步驟得分資格
+        if (!qProgress.stepMistakes) {
+          qProgress.stepMistakes = {};
+        }
+        qProgress.stepMistakes[stepIndex] = true;
+
+        if (slotEl) {
+          slotEl.classList.remove('active');
+          slotEl.classList.add('error');
+          slotEl.textContent = '✖';
+          
+          setTimeout(() => {
+            slotEl.classList.remove('error');
+            slotEl.classList.add('active');
+            slotEl.textContent = '?';
+          }, 600);
+        }
+
+      }
+    }
+
+    // 刷新得分介面
+    function updateScoreDisplay() {
+      const scoreEl = document.getElementById('score-display');
+      if (scoreEl) {
+        scoreEl.textContent = userState.score;
+        scoreEl.classList.add('scale-125', 'text-amber-200');
+        setTimeout(() => {
+          scoreEl.classList.remove('scale-125', 'text-amber-200');
+        }, 200);
+      }
+    }
+
+    function handleQuestionComplete(question) {
+      userState.completedQuestions.add(question.id);
+      renderNav();
+      renderCurrentQuestion();
+
+      if (userState.completedQuestions.size === questionsData.length) {
+        playSound('complete');
+        clearInterval(timerInterval);
+        setTimeout(() => {
+          showCompletionModal(false);
+        }, 600);
+      } else {
+        setTimeout(() => {
+          const nextIndex = (currentQuestionIndex + 1) % questionsData.length;
+          switchQuestion(nextIndex);
+        }, 650);
+      }
+    }
+
+    function showCompletionModal(isTimeout) {
+      // 軌道 1：平台 progress.js（存在才啟用）
+      if (window.spedProgress && typeof window.spedProgress.recordExercise === 'function') {
+        window.spedProgress.recordExercise(userState.score, 100, document.title);
+      }
+      // 軌道 2：本機 localStorage（零依賴，離線也能保存）
+      try {
+        const KEY = 'interactive_math_records';
+        const records = JSON.parse(localStorage.getItem(KEY) || '[]');
+        records.unshift({ title: document.title, score: userState.score, total: 100, percent: userState.score, time: new Date().toISOString() });
+        if (records.length > 100) records.length = 100;
+        localStorage.setItem(KEY, JSON.stringify(records));
+      } catch (e) {}
+      const modal = document.getElementById('completion-modal');
+      
+      document.getElementById('modal-score').textContent = userState.score;
+      
+      const timeSpentSecs = TIME_LIMIT - secondsLeft;
+      const m = Math.floor(timeSpentSecs / 60);
+      const s = timeSpentSecs % 60;
+      document.getElementById('modal-time').textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+
+      modal.classList.remove('hidden');
+    }
+
+    document.getElementById('btn-restart').onclick = () => {
+      window.location.reload();
+    };
+
+    document.getElementById('btn-close-modal').onclick = () => {
+      document.getElementById('completion-modal').classList.add('hidden');
+    };
+
+    window.addEventListener('DOMContentLoaded', () => {
+      startTimer();
+      renderNav();
+      renderCurrentQuestion();
+    });
+  </script>
+  <!-- 平台進度庫（選用；檔案不存在也不影響執行） -->
+  <script src="../progress.js"></script>
+</body>
+</html>

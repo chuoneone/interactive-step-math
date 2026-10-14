@@ -1,162 +1,151 @@
 ---
 name: interactive-step-math
-description: 💻互動式步驟數學 (選項點擊填入 / 鍵盤輸入解題工具)。當使用者提供數學題目或圖片，並要求「互動式步驟數學」、「互動式數學」、「點擊版數學」、「輸入版數學」、「選項點擊填入」、「做成互動數學網頁」或要求製作互動功能時觸發。Agent 會在未指定模式或題數時主動使用 ask_question 詢問「點擊填入版 vs 鍵盤輸入版」與「生成題數」，並產出具備隨機選項洗牌、兩階段檢核按鈕、逐步解鎖、KaTeX 永不折行渲染、Tailwind 響應式佈局、Web Audio 音效與個人成績（原生 LocalStorage 離線存檔 + 平台 progress.js 雙軌支援）的單一 HTML 教學網頁。
+description: 💻互動式步驟數學（選項點擊填入為標準，鍵盤輸入為選配）。當使用者提供數學題目、圖片或電子書／講義，並要求「互動式步驟數學」、「互動式數學」、「點擊版數學」、「輸入版數學」、「步步練」、「做成互動數學網頁」或要求製作互動功能時觸發。標準版型為「點擊填入版」：靛藍單行導覽列（單元名、Q1/Q2 題號、得分/100、倒數計時）、左右 6:6 雙欄（左題目卡、右逐步解鎖步驟卡）、題目算式 KaTeX 大字永不折行、一格一格點選項即時判定（點錯標 ✖ 並失去該步驟分數）、選項洗牌、滿分 100 分、雙軌成績儲存（progress.js ＋ localStorage）。直接以 `click_template.html` 為模板，只替換題目資料。
 ---
 
-# 💻 數學步驟式互動網頁生成大師 (interactive-step-math)
+# 💻 數學步驟式互動網頁（interactive-step-math）
 
 ## 目標
 
-將使用者提供的數學題目（一題、多題或圖片），生成完整可直接在瀏覽器運作的「選項點擊填入式」或「鍵盤輸入式」步驟解題 HTML 教學網頁。
-嚴格對齊最新標準：**前置詢問機制、滿分 100 分計分制、選項隨機洗牌 (Fisher-Yates Shuffle)、兩階段選取與獨立檢核按鈕、KaTeX 永不折行縮放 (fitProblemMath)、左右 6:6 黃金排版、雙軌成績儲存（本機原生 LocalStorage 離線持久化 ＋ 平台 progress.js 雲端同步）**。
+把數學題目（一題、多題、圖片、電子書或講義）做成**單一 HTML 的步驟式互動練習**。
+
+**標準版型 = 本資料夾的 `click_template.html`（點擊填入版）。**
+製作時**直接複製這份模板**，只替換：`<title>`、標題列的單元名稱、`questionsData`、倒數分鐘數。
+版面、配色、互動與計分程式碼一律沿用，不要自行重新設計。
+
+> 鍵盤輸入版（`radical_addition_input.html`）只在使用者明確要求「輸入版」時才使用。
 
 ---
 
-## ❓ 前置詢問機制（必執行守則）
+## ❓ 前置確認
 
-當使用者要求製作「互動式數學」或「互動功能」且尚未在對話中完整指定**作答模式**或**題數**時，**必須優先使用 `ask_question` 詢問使用者**：
-
-1. **問題一：作答模式**
-   - **問題**：`請問您希望製作哪一種作答互動模式？`
-   - **選項**：
-     1. `(Recommended) 💻 選項點擊填入版（提供選項按鈕點選自動填入 Slot，特教友善、適合觸控點擊作答）`
-     2. `⌨️ 鍵盤自行輸入版（提供 Input 輸入框供學生自行透過鍵盤輸入數值作答）`
-
-2. **問題二：生成題數**
-   - **問題**：`請問您希望生成幾道題目？`
-   - **選項**：
-     1. `(Recommended) 1 題（僅製作目前題目）`
-     2. `3 題（含 2 題同觀念與結構之練習題，含頂部多題導覽切換）`
-     3. `5 題（含 4 題同觀念與結構之練習題，含頂部多題導覽切換）`
-     4. `10 題（綜合小考評量測驗模式，滿分 100 分）`
+- 作答模式**預設點擊填入版**，不必再問；使用者說「輸入版／鍵盤輸入」才改用輸入版。
+- 題數未指定時：依教材原有題目全部做；若只有一題範例，詢問要不要補 2～4 題同結構練習題。
+- 題目來源若是電子書／講義，**題目、數字與步驟完全依照來源**，不自行改題。
 
 ---
 
-## 執行流程與守門清單
+## 🖥️ 版面規格（照模板，勿更動）
 
-### Step 1：題型判定
-先用**一句話**標記題目類型（例如：正負數乘除與四則運算、比例、一元一次方程式、指數律、乘法結合律/分配律、分數加減等）。
+| 區塊 | 規格 |
+|---|---|
+| 頁面底色 | `#f8fafc`（淺灰白） |
+| 標題列 | `bg-indigo-900` 單行：左「單元名」、中「Q1 Q2 …」題號膠囊（目前題 `bg-amber-400`、已完成 `bg-emerald-600` 加 ✓）、右「得分 0 / 100」＋「⏱️ 倒數」 |
+| 主內容 | `max-w-7xl`，`md:grid-cols-12`，左右各 `md:col-span-6` |
+| 左欄題目卡 | sticky 白卡：藍色題型標籤 → 「第 N 題」→ 題目文字 `desc`（可含 `$...$`）→ 灰底算式框（`latex`，2.3em 大字、`fitProblemMath()` 等比縮放永不折行；無算式時自動隱藏） |
+| 右欄步驟卡 | 每步一張卡：圓形步驟編號（進行中藍色、完成綠色 ✓）＋步驟說明＋「進行中／已完成」標籤；未解鎖顯示「🔒 完成上一解題步驟後即刻解鎖」 |
+| 選項區 | 「👇 點擊下方選項填入空格：」＋白底圓角選項按鈕 |
+| 完成視窗 | 🎉、最終總得分 / 100、所用時間、「🔄 再做一次」「關閉視窗」 |
 
-### Step 2：題目守門（必查清單）
-- [ ] 只使用題目中出現的數字、單位、符號與概念，**不自行新增**
-- [ ] 若有圖形需求，用 `<svg>` 原生繪製，**嚴禁使用外部圖片或截圖**
-- [ ] 步驟拆解以「一行一個等號」為核心，維持解題骨幹清晰
-- [ ] 涉及正負號判斷時，**步驟一直接合併正負號選擇**（例如 `= [ ? ] (25 × 4) × 17`，選項直接給 `+`、`-`），不拆冗長純文字步驟
-- [ ] **選項順序必須隨機打亂 (Shuffle)**，嚴禁答案固定在第一個選項
-- [ ] **兩階段作答檢核**：學生點選選項先高亮選取，必須點擊獨立的「檢核答案」或「檢核步驟」按鈕後才進行判定
-- [ ] **小考測驗無提示化**：若為小考/評量模式，移除「觀念小提示」，步驟旁不放劇透性算法提示，僅保留純淨「步驟 1」、「步驟 2」標籤
-
-### Step 3：產出完整 HTML 網頁
-- 引入專屬 icon：`<link rel="icon" href="../favicon.ico?v=20260809" type="image/x-icon">`
-- 引入 Tailwind CSS CDN、KaTeX CDN 與 Canvas Confetti
-- 包含雙軌成績儲存函式（本機 LocalStorage + progress.js）
-
-### Step 4：整合至單元首頁與全站搜尋（若在教學專案環境中）
-1. 存入 `math/` 資料夾（如 `G7S1-1-3-01.html`、`G7S1-1-3-quiz.html`）。
-2. 在年級首頁（如 `7.html`）新增按鈕。
-3. 在 `search-data.js` 登錄全站搜尋關鍵字。
-4. 在 `progress.js` 登錄標準單元與概念名稱。
+### 🚫 不放的東西
+- **不放「解題小撇步」／觀念提示卡**等解說文字（模板已移除），題目卡只放題目本身。
+- 步驟說明只寫要做的動作（例：「用短除法一直除以質數：」），不寫解法提示或答案。
 
 ---
 
-## 互動與計分核心規格
+## 🔘 互動與計分（照模板）
 
-### 🔀 1. 選項隨機洗牌機制 (Fisher-Yates Shuffle)
-所有選項在載入時打亂並建立緩存，避免切換題目時順序跳動：
-```javascript
-function shuffleArray(arr) {
-  const newArr = [...arr];
-  for (let i = newArr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [newArr[i], newArr[j]] = [newArr[j], newArr[i]];
-  }
-  return newArr;
-}
-```
-
-### 🔘 2. 兩階段選取與獨立檢核按鈕 (Two-Stage Verification)
-- **點選僅高亮**：點擊選項時變換為藍色選取框（`bg-blue-50 border-blue-500 ring-4 ring-blue-100`）。
-- **獨立按鈕**：提供「檢核答案」或「檢核步驟」按鈕，點擊後才判定、播放音效與解鎖下一步。
-
-### 💯 3. 滿分 100 分計分系統
-- **單選題型**：每題固定分數（如 10 題每題 10 分）。
-- **步驟解題型（練習模式）**：答錯步驟記為失誤（`stepMistakes[stepIndex] = true`），該步驟 0 分，僅負責解鎖下一步。
-- **步驟解題型（小考模式）**：步驟題只要最終依步驟完整解完即給予滿分。
+- **一格一格點選**：目前空格閃爍藍框，點選項立即判定。
+  - 點對：填入、變綠，跳到下一格；該步驟所有格填完即解鎖下一步。
+  - 點錯：音效＋震動，空格顯示 ✖ 0.6 秒後還原，**該步驟記為失誤、不給分**。
+- **選項洗牌**：Fisher-Yates，結果依「步驟-空格」快取，點錯時按鈕不會亂跳。
+- **計分**：滿分 100，`分數 = 零失誤步驟數 ÷ 總步驟數 × 100`（四捨五入）。
+- 一題完成後 0.65 秒自動切到下一題；全部完成或時間到跳出完成視窗。
+- **勾選題（`type: "check"`）**：點選項切換勾選，按「檢核答案」一次判定，**全部勾對才算對**；勾錯記失誤並提示「✖ 還不對喔，再檢查一次！」。
 
 ---
 
-## 排版與導覽列規格
-
-### 🧭 頂部固定極簡單行導覽列 (Single-Row Clean Nav)
-- **左側**：單元概念名稱（例：`1-3 綜合小考 (1~5概念)`）。
-- **中間**：橫向滾動的題號膠囊（`Q1`, `Q2` ...），答對顯示 `✓`，答錯顯示 `✕`。
-- **右側**：即時分數（`得分: 0 / 100`）與倒數計時器（`⏱️ 10:00`）。
-
-### 📐 左右雙欄黃金排版 (Desktop 6:6 Grid)
-- **桌機/平板 (`md:grid-cols-12`)**：
-  - **左側欄 (6 欄)**：`sticky top-16` 固定題目、概念標籤與 KaTeX 算式。
-  - **右側欄 (6 欄)**：選項卡片 / 步驟式引導解題區域。
-- **手機 (直式單欄)**：題目置頂，下方緊接著選項與步驟解鎖。
-
----
-
-## 📐 數學式與 KaTeX 規範 (Single-Line Auto-Scale)
-
-1. **KaTeX 渲染標準**：題目與固定算式全面使用 KaTeX。行內 `$ ... $` 透過 `formatMathText()` 動態解析。
-2. **永不折行與等比縮放機制**：
-```css
-#problemDisplay {
-  white-space: nowrap !important;
-  width: 100%;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-#problemDisplay .katex {
-  white-space: nowrap !important;
-  display: inline-block !important;
-  transition: transform 0.15s ease-out;
-}
-```
-
----
-
-## 📊 雙軌成績儲存規範 (Dual-Track Storage Architecture)
-
-為確保網頁**既能 100% 獨立離線運行（零外部依賴，即使其他人 clone 專案或在沒有 Firebase 的環境也能自動儲存成績至瀏覽器 LocalStorage）**，又能在完整平台環境中**無縫橋接 Firebase 雲端與金幣/能量系統**，所有產出的 HTML 必須採用以下雙軌儲存實作：
-
-```html
-<!-- 若在教學專案環境中，引入進度庫（若無此檔案亦不影響執行） -->
-<script src="../progress.js"></script>
-```
+## 🧩 題目資料格式（`questionsData`）
 
 ```javascript
-function saveQuizResult(score, total, quizTitle) {
-  // 軌道 1：平台進度庫與 Firebase 雲端同步（若環境存在 progress.js 則自動啟用）
-  if (window.spedProgress && typeof window.spedProgress.recordExercise === 'function') {
-    window.spedProgress.recordExercise(score, total, quizTitle, {
-      unitName: '數學互動解題',
-      conceptName: quizTitle,
-      subject: 'math'
-    });
+const questionsData = [
+  {
+    "id": 1,
+    "type": "3、9 的倍數",                 // 左上藍色標籤：概念名稱，簡短
+    "desc": "判別 4725 是否為 3 的倍數？是否為 9 的倍數？",  // 題目文字，可含 $...$
+    "latex": "4725",                        // 題目算式大字框；不需要時給 ""
+    "steps": [
+      {
+        "instruction": "把各位數字加起來：",
+        "template": " 4+7+2+5= [slot0]",
+        "slotsCount": 1,
+        "answers": ["18"],
+        "options": [["18", "17", "19", "20"]]   // 每個空格一組選項（含正確答案，3～4 個）
+      },
+      {
+        "instruction": "數字和分別 ÷ 3、÷ 9：",
+        "template": " 18 \\div 3 = [slot0]\n 18 \\div 9 = [slot1]",   // \n ＝ 換行
+        "slotsCount": 2,
+        "answers": ["6", "2"],
+        "options": [["6", "5", "7", "3"], ["2", "1", "3", "9"]]
+      },
+      {
+        "instruction": "判斷：",
+        "template": "3 的倍數（[slot0]）　9 的倍數（[slot1]）",
+        "slotsCount": 2,
+        "answers": ["○", "○"],
+        "options": [["○", "✕"], ["○", "✕"]]
+      }
+    ]
+  },
+  {
+    "id": 2,
+    "type": "用標準分解式判別",
+    "desc": "下列各數中，哪些是 $2^2\\times3^3\\times5$ 的因數？請勾選。",
+    "latex": "2^2\\times3^3\\times5",
+    "steps": [
+      {
+        "type": "check",
+        "instruction": "勾出所有因數（可複選）：",
+        "choices": ["2\\times3", "2^3", "3^2\\times5", "2\\times7"],   // KaTeX
+        "answers": [0, 2]                                               // 正確選項索引
+      }
+    ]
   }
-
-  // 軌道 2：本機原生 LocalStorage 獨立儲存（零依賴，任何人離線/獨立開啟皆能自動保存成績）
-  try {
-    const STORAGE_KEY = 'interactive_math_records';
-    const records = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-    records.unshift({
-      title: quizTitle || document.title,
-      score: score,
-      total: total,
-      percent: total > 0 ? Math.round((score / total) * 100) : 0,
-      time: new Date().toISOString()
-    });
-    if (records.length > 100) records.length = 100;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
-  } catch (e) {
-    console.warn('LocalStorage save failed:', e);
-  }
-}
+];
 ```
+
+### `template` 書寫規則（重要）
+1. `[slotN]` 為空格，N 從 0 依序編號；`slotsCount` 要等於空格數。
+2. `\n` 會換行：多行算式（成對乘法、短除法、分別計算）一行一個等號。
+3. **一段文字（兩個 `[slot]` 或換行之間）只要含有中文，就整段以純文字顯示，不經 KaTeX。**
+   - 這種段落**不可以寫 LaTeX 指令**，否則 `\Rightarrow` 之類原始碼會直接露出來。
+   - 改用一般符號：`➜`、`÷`、`×`、`⋯`、`−`。例：`"536 ➜ 末兩位[slot0]"`。
+4. 純數學段落（不含中文、含 `\`、`=`、`^` 等）才會用 KaTeX 渲染，例：`" 235 \\div 15 = [slot0] \\cdots\\cdots [slot1]"`。
+5. 空格答案與選項用一般字串（`"2²"`、`"○"`、`"質數"` 都可以）；含 `\` 或 `^` 的選項會以 KaTeX 顯示。
+
+### 題目設計守則
+- 只用題目原有的數字、單位與概念，不自行新增。
+- 一個等號一個步驟，維持解題骨幹；判斷題最後一步填 ○／✕ 或代號。
+- 每個空格 3～4 個選項，干擾項用相近數字或常見錯誤。
+- 需要圖形時用 inline `<svg>`，不用外部圖片。
+
+---
+
+## 📊 雙軌成績儲存（模板已內建）
+
+- **軌道 1**：頁尾 `<script src="../progress.js"></script>`；若 `window.spedProgress.recordExercise` 存在，完成時送出 `(分數, 100, document.title)`。檔案不存在也不影響執行。
+- **軌道 2**：同時寫入 `localStorage['interactive_math_records']`（最多 100 筆），零依賴、離線可用。
+
+---
+
+## 🏫 在教學平台專案中（若有）
+
+1. 檔案存入 `math/`（例：`G7S1-2-1-01.html`）；已上線頁面**沿用原檔名**，避免學生書籤與 QR Code 失效。
+2. 在年級首頁（如 `7.html`）新增或更新按鈕。
+3. 在 `search-data.js` 登錄搜尋關鍵字。
+4. 在 `progress.js`（以及後台／成績頁的概念對照）登錄精簡概念名稱（如 `03判別3與9的倍數`）。
+5. `<title>` 建議含概念名稱，平台依路徑與標題對應概念。
+
+> 公開分享此 skill 時，範本必須維持 100% 獨立可執行：不得寫死私有後台路徑、Firebase 設定或平台專屬檔案。
+
+---
+
+## ✅ 交付前自我檢查
+
+- [ ] 以 `click_template.html` 為模板，版面／配色／互動未改動
+- [ ] 沒有提示卡、沒有劇透性說明
+- [ ] 每個步驟的 `answers` 都出現在對應空格的 `options` 中
+- [ ] 含中文的 `template` 段落沒有 LaTeX 指令（無 `\`）
+- [ ] 用瀏覽器實際把每一題點到完成，確認能拿到 100 分、KaTeX 無錯誤
+- [ ] 手機寬度（375px）沒有橫向溢出
