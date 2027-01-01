@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>移項：兩邊都有 x</title>
+<!-- © 2026 米克師｜僅供教學使用，其他情形請先來信 spedmix2025@gmail.com -->
+<style>
+:root {
+  --bg: #e9efe6; --sheet: #ffffff; --line: #d5dfd1; --ink: #1f2a24; --soft: #5b6a60;
+  --go: #1f6b46; --go-dark: #154d32;
+  --num: #b84a00; --num-bg: #fff0e2;      /* 加減的數 */
+  --mul: #8a2467; --mul-bg: #fbeaf4;      /* 乘在 x 前面的數 */
+  --bad: #b3261e; --bad-bg: #fdecea;
+  --key: 60px; --gap: 8px;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--ink); overflow: hidden;
+  font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  display: flex; flex-direction: column; height: 100dvh;
+  touch-action: manipulation; -webkit-user-select: none; user-select: none;
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+.top { flex: none; display: flex; align-items: center; gap: 14px; padding: 8px 16px; min-height: 50px; }
+.top h1 { font-size: 18px; margin: 0; font-weight: 700; white-space: nowrap; }
+.dots { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+.dots i { width: 22px; height: 10px; border-radius: 5px; background: #c6d2c2; }
+.dots i.done { background: var(--go); }
+.dots i.now { background: var(--ink); width: 34px; }
+.dots i.more { border-radius: 2px; }
+
+/* 算式：一題固定五行，先留好位置，畫面不會跳 */
+.sheet {
+  flex: 1; min-height: 0; width: min(100% - 24px, 1000px); margin: 0 auto;
+  background: var(--sheet); border-radius: 10px; container-type: size; position: relative;
+}
+.rows { height: 100%; display: grid; grid-template-rows: repeat(5, 1fr); font-size: min(12.4cqh, 8.4cqw, 62px); }
+.rows.r6 { grid-template-rows: repeat(6, 1fr); font-size: min(11.4cqh, 7.5cqw, 62px); }
+.rows.r3 { grid-template-rows: repeat(3, 1fr); font-size: min(15cqh, 8.1cqw, 72px); }
+/* 分數：分數線對齊等號中間 */
+.fr { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; font-size: .78em; line-height: 1.08; margin: 0 .1em; position: relative; top: -.1em; }
+.fr > .tap.quiet:first-child { box-shadow: none; }
+.fr > :first-child { border-bottom: .06em solid var(--ink); } .fr > * { padding: 0 .16em; min-width: 1.1em; text-align: center; }
+.row {
+  display: grid; grid-template-columns: 1fr 1.3em 1fr; align-items: baseline; align-content: center; position: relative;
+  border-bottom: 2px solid var(--line); line-height: 1; white-space: nowrap; min-height: 0;
+}
+.row:last-child { border-bottom: 0; }
+.l { text-align: right; } .r { text-align: left; } .e { text-align: center; }
+.x { font-family: "Cambria Math", Cambria, "Times New Roman", serif; font-style: italic; font-size: 1.1em; padding: 0 .03em; }
+.num.c { color: var(--num); } .mul.c { color: var(--mul); }
+.op { padding: 0 .2em; }
+
+.tap {
+  border: 0; background: none; padding: .14em .16em; margin: 0 .02em; border-radius: .2em; line-height: 1;
+  min-width: 44px; min-height: 44px; font-weight: inherit; box-shadow: inset 0 0 0 2px #9fb09f; background: #f5f8f3;
+}
+.tap:hover { box-shadow: inset 0 0 0 3px var(--ink); }
+.tap.quiet { background: none; box-shadow: inset 0 -3px 0 #b9c7b6; border-radius: .08em; }
+.on { box-shadow: 0 .14em 0 -.03em var(--mul); }   /* 正在乘的那一項，下面畫線 */
+
+.slot {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 1.9em; height: 1.32em;
+  padding: 0 .2em; border-radius: .18em; border: 3px dashed #869a87; background: #f7faf5;
+}
+.slot.w { min-width: 3em; } .slot.fresh { display: inline-flex; }
+.slot.wait::before { content: "0"; visibility: hidden; }
+.slot.typing { border-style: solid; border-color: var(--ink); }
+.slot.wait { border-color: #d3dccf; background: none; }
+.slot.bad { border: 3px solid var(--bad); background: var(--bad-bg); color: var(--bad); }
+.slot .q { color: #9aab9a; }
+.trace { line-height: 1.25; }
+.fresh { animation: pop .32s cubic-bezier(.2, .9, .3, 1.2); display: inline-block; }
+@keyframes pop { from { transform: scale(.7); opacity: .3; } }
+.shake { animation: shake .36s; }
+@keyframes shake { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
+
+/* 左邊空白處的小紀錄：誰搬過去、變成什麼 */
+.trace { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); font-size: clamp(14px, .42em, 24px); font-weight: 700; padding: .3em .55em; border-radius: .5em; }
+.trace.num { background: var(--num-bg); color: var(--num); }
+.trace.mul { background: var(--mul-bg); color: var(--mul); }
+.trace.err { background: var(--bad-bg); color: var(--bad); line-height: 1.25; font-size: clamp(14px, .36em, 20px); }
+.fly { position: fixed; z-index: 20; pointer-events: none; font-weight: inherit; line-height: 1; padding: .14em .16em; border-radius: .2em; }
+.fly.num { background: var(--num-bg); color: var(--num); } .fly.mul { background: var(--mul-bg); color: var(--mul); }
+
+/* 手邊：現在要做什麼＋按鍵 */
+.desk { flex: none; width: min(100% - 24px, 1000px); margin: 0 auto; padding: 8px 0 max(12px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; }
+.say { height: 58px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 27px; font-weight: 700; line-height: 1.3; padding: 0 12px; border-radius: 8px; }
+.say.bad { background: var(--bad-bg); color: var(--bad); }
+.say.good { color: var(--go-dark); }
+.dock { height: calc(var(--key) * 2 + var(--gap)); margin-top: 8px; }
+.desk.solo .say { height: calc(58px + 8px + var(--key) * 2 + var(--gap)); font-size: 30px; }
+.desk.solo .dock { display: none; }
+
+.pad { height: 100%; display: grid; gap: var(--gap); grid-template: "k1 k2 k3 k4 k5 kp km kb ok" 1fr "k6 k7 k8 k9 k0 kt kd kx ok" 1fr / 1fr 1fr 1fr 1fr 1fr 1fr 1fr 1fr 1.7fr; }
+.pad button, .big { border: 0; border-radius: 10px; background: #fff; font-size: 28px; font-weight: 600; box-shadow: 0 2px 0 #bccab8; padding: 0; min-width: 0; }
+.pad button.sym { background: #d7e2d2; }
+.pad button:active, .big:active { transform: translateY(2px); box-shadow: none; }
+.pad button:disabled { opacity: .28; cursor: default; box-shadow: none; }
+.pad .ok, .big.go { background: var(--go); color: #fff; box-shadow: 0 2px 0 var(--go-dark); font-size: 24px; }
+.picks { height: 100%; display: flex; gap: 14px; justify-content: center; align-items: center; }
+.big { height: 92px; flex: 0 1 190px; font-size: 44px; }
+.big.go { font-size: 28px; height: 76px; flex-basis: 260px; }
+.big.txt { font-size: 24px; height: 76px; }
+.dock.lock { pointer-events: none; } .dock.lock > * { opacity: .4; }
+
+@media (min-width: 700px) and (min-height: 900px) { :root { --key: 76px; } .say { height: 76px; font-size: 28px; } }
+@media (max-width: 1200px) { .desk { padding-bottom: 30px; } }
+@media (max-width: 700px) {
+  :root { --key: 50px; --gap: 6px; }
+  .top { padding: 6px 12px; gap: 8px; min-height: 44px; } .top h1 { font-size: 16px; }
+  .dots { gap: 4px; } .dots i { width: 13px; height: 8px; } .dots i.now { width: 20px; }
+  .say { height: 60px; font-size: 19px; padding: 0 8px; }
+  .dock { height: calc(var(--key) * 3 + var(--gap) * 2); }
+  .desk.solo .say { height: calc(60px + 8px + var(--key) * 3 + var(--gap) * 2); font-size: 23px; }
+  .pad { grid-template: "k1 k2 k3 k4 k5 kb" 1fr "k6 k7 k8 k9 k0 kx" 1fr "kp km kt kd ok ok" 1fr / 1fr 1fr 1fr 1fr 1fr 1fr; }
+  .pad button { font-size: 24px; } .pad .ok { font-size: 21px; }
+  .picks { flex-wrap: wrap; gap: 8px; } .big { flex: 0 0 calc(50% - 4px); height: 74px; font-size: 34px; }
+  .big.go { flex-basis: 70%; height: 64px; font-size: 24px; } .big.txt { height: 60px; font-size: 20px; }
+  .trace { left: 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .fresh, .shake { animation: none; } }
+.trace.end { left: auto; right: 8px; }
+.trace.small { font-size: 12px; left: 2px; padding: 2px 4px; }
+.tap { margin: 0 .05em; } .tap .x { line-height: 0; }
+.slot { margin: 0 .05em; }
+.big.txt { font-size: 32px; }
+@media (max-width: 700px) { .big.txt { font-size: 26px; } }
+.credit { flex: none; text-align: center; font-size: 11px; color: var(--soft); padding: 0 0 5px; }
+@media (max-width: 1200px) { .desk { padding-bottom: 8px; } }
+</style>
+</head>
+<!-- 換題型只要改 data-page：4-1 加減、4-2 乘除、4-4 兩邊都有 x、5-1 一個括號、5-2 括號外還有 x -->
+<body data-page="4-4">
+<script>
+/* ========== 題目、步驟、提示、錯誤原因（換單元時改這一段） ========== */
+(function (root, make) {
+  if (typeof module === 'object' && module.exports) module.exports = make(); else root.EqMove = make();
+}(this, function () {
+  'use strict';
+  /* 難度 1 用選的、2 自己打搬過去的部分、3 自己寫整行。
+     兩組題目形狀相同：一組當題目，另一組當「再練一題」，按「再做一次」就對調 */
+  var LEVEL = [1, 1, 2, 2, 3, 3], SHORT = [1, 1, 1, 2, 2, 3, 3, 3];      // 加減、乘除一題只有三行，所以做 8 題
+  var PAGES = {
+    // [b, c]：x + b = c；第三個寫 1 就把數字寫在前面：b + x = c
+    '4-1': { title: '移項-加減', head: '移項：加減', rows: 3, level: SHORT, make: plusMinus, sets: [
+      [[6, 14], [-9, 11], [-10, 4, 1], [12, 30, 1], [-8, 5], [7, 19], [-11, 6], [20, 5]],
+      [[4, 13], [-6, 12], [-8, 7, 1], [9, 25, 1], [-5, 6], [8, 31], [-12, 7], [14, 6]]] },
+    // ['m', a, c]：ax = c；['d', a, c]：x/a = c；['f', a, c]：1/a x = c
+    '4-2': { title: '移項-乘除', head: '移項：乘除', rows: 3, level: SHORT, make: timesDivide, sets: [
+      [['m', 4, 20], ['d', 5, 4], ['m', -4, 16], ['f', 3, 7], ['d', -3, 5], ['m', 8, 56], ['d', 4, 6], ['m', -6, -54]],
+      [['m', 7, 42], ['d', 3, 6], ['m', -3, 21], ['f', 5, 3], ['d', -2, 7], ['m', 9, 27], ['d', 6, 2], ['m', -7, -56]]] },
+    // ax + b = cx + d；前 2 題 b 是 0，只搬 x
+    '4-4': { title: '移項-兩邊都有x', head: '移項：兩邊都有 x', rows: 5, level: [1, 1].concat(LEVEL), make: bothSides, sets: [
+      [[7, 0, 4, 15], [9, 0, 5, 24], [7, -8, 3, 24], [5, 3, 2, 15], [6, -5, 4, 7], [5, 9, 3, 23], [8, -3, 5, 24], [4, 9, 2, 3]],
+      [[8, 0, 6, 10], [7, 0, 3, 28], [6, -5, 2, 15], [7, 4, 3, 20], [8, -7, 6, 11], [9, 8, 7, 14], [7, -4, 2, 26], [6, 11, 3, 2]]] },
+    // a(kx + b) = c
+    '5-1': { title: '含括號-一個括號', head: '含括號：一個括號', rows: 6, make: bracket, sets: [
+      [[2, 1, 3, 14], [3, 1, -2, 12], [4, 1, 3, 32], [5, 1, -2, 25], [2, 1, 5, 26], [3, 2, 5, 33]],
+      [[3, 1, 1, 18], [4, 1, -1, 20], [5, 1, 4, 35], [7, 1, -1, 21], [4, 1, 2, 36], [2, 4, 3, 46]]] },
+    // ['+', a, b, e, c]：a(x + b) + ex = c；['-', p, k, b, c]：px −(kx + b) = c
+    '5-2': { title: '含括號-括號外還有x', head: '含括號：括號外還有 x', rows: 6, make: outside, sets: [
+      [['+', 2, 3, 1, 21], ['-', 7, 2, 3, 12], ['+', 3, -1, 2, 27], ['-', 5, 2, -4, 16], ['+', 4, 2, 1, 43], ['-', 9, 5, -4, 36]],
+      [['+', 3, 1, 1, 19], ['-', 9, 5, 6, 14], ['+', 2, -5, 4, 26], ['-', 8, 3, -5, 20], ['+', 5, 1, 1, 47], ['-', 7, 4, -9, 24]]] }
+  };
+
+  /* ---------- 寫法 ---------- */
+  function sg(n) { return (n < 0 ? '−' : '+') + Math.abs(n); }
+  function nn(n) { return (n < 0 ? '−' : '') + Math.abs(n); }
+  function pn(n) { return n < 0 ? '(−' + (-n) + ')' : '' + n; }
+  function xx(n) { return (n < 0 ? '−' : '') + (Math.abs(n) === 1 ? '' : Math.abs(n)) + 'x'; }   // 3x、x、−2x
+  function sx(n) { return (n < 0 ? '' : '+') + xx(n); }                                          // +3x、−2x
+  function num(u) { return /^−?\d+$/.test(u) ? Number(u.replace('−', '-')) : NaN; }
+  function word(n) { return n < 0 ? '「減」' : '「加」'; }
+  // 拆成一項一項：'5x−2x+3' → [{x:1,n:5,t:'+5x'}…]；看不懂回 null
+  function terms(u) {
+    var m = String(u).match(/[+−]?(?:\d*x|\d+)/g);
+    if (!m || m.join('') !== u) return null;
+    return m.map(function (t) {
+      var neg = t[0] === '−', b = t.replace(/[+−]/, ''), isx = b.slice(-1) === 'x', v = isx ? (b === 'x' ? 1 : Number(b.slice(0, -1))) : Number(b);
+      return { x: isx, n: neg ? -v : v };
+    });
+  }
+  function key(ts) { return ts.map(function (t) { return (t.x ? 'x' : 'n') + t.n; }).sort().join(); }
+  // 順序不同也算對：4+8 和 8+4、6+2x 和 2x+6
+  function same(u, ans) {
+    if (u === ans) return true;
+    if (/[×÷]/.test(u + ans)) return false;
+    var a = terms(u), b = terms(ans); return !!(a && b && key(a) === key(b));
+  }
+  function one(ts, isx) { var l = (ts || []).filter(function (t) { return t.x === isx; }); return l.length === 1 ? l[0].n : null; }
+
+  /* ---------- 一題＝幾行（rows）＋幾個決定（steps） ----------
+     行的左右兩邊各是一串小段：{ t: 文字, c: 顏色 num／mul, id, s: 第幾步寫出來的 }。
+     step：{ k 名稱, ans, keys 可以按的符號, opts 選項, wide, ask 問句, hint(u,第幾次錯), why(u), fly 飛過去的小段, skip 只寫答案時請他補過程 } */
+  function build(lv) {
+    var Q = { lv: lv, rows: [], steps: [] };
+    Q.row = function (l, r, trace) { Q.rows.push({ l: l, r: r, trace: trace, at: Q.steps.length }); return Q.rows.length - 1; };
+    Q.step = function (s) { s.row = Q.rows.length; Q.steps.push(s); return Q.steps.length - 1; };
+    return Q;
+  }
+  function ask(lv, a, b, c) { return lv === 1 ? a : lv === 2 ? b : c; }
+
+  /* ---------- 共用：加減的數搬到右邊、算、x 前面的數搬到右邊、算 ---------- */
+  function opHint(b, u, n) {                          // u 是「符號＋數字」
+    var B = Math.abs(b), o = u[0], w = word(b);
+    if ('+−×÷'.indexOf(o) < 0) return '前面要有符號：+、−、×、÷ 選一個。';
+    if (u.slice(1) === B + 'x') return B + ' 後面沒有 x，照原本的數搬。';
+    if (u.slice(1) !== '' + B) return '搬的是 ' + sg(b) + '，數字 ' + B + ' 不會變。';
+    if (n > 1) return (b > 0 ? '加 ' : '減 ') + B + ' 以後，再做什麼會變回原來的數？';
+    if (o === '×' || o === '÷') return sg(b) + ' 是' + w + '，不是乘除。' + w + '的相反是什麼？';
+    return '左邊是 ' + sg(b) + '。' + w + '的相反是什麼？';
+  }
+  function opWhy(b, u) { var o = u[0]; return '+−×÷'.indexOf(o) < 0 ? '沒寫符號或沒寫完' : u.slice(1) !== '' + Math.abs(b) ? '搬的數字寫錯' : o === '×' || o === '÷' ? '加減的數用乘除搬' : '數字搬過去沒變號'; }
+  function whole(pre, u, f) {                         // 整行：先看右邊原本的數有沒有抄對，再看搬過來的
+    if (u.indexOf(pre) !== 0 || /^[\dx]/.test(u.slice(pre.length))) return null;
+    return u.length === pre.length ? '' : f(u.slice(pre.length));
+  }
+  function moveNum(Q, b, c, name, say) {
+    var lv = Q.lv, B = Math.abs(b), inv = sg(-b), pre = lv === 3 ? nn(c) : '';
+    return Q.step({ k: name, ans: pre + inv, wide: lv === 3, keys: '+×÷', opts: [inv, sg(b), '÷' + B, '×' + B].map(function (t) { return pre + t; }), fly: 'b', c: 'num',
+      skip: lv === 3 ? nn(c - b) : '', ask: say,
+      hint: function (u, n) {
+        if (lv < 3) return opHint(b, u, n);
+        var h = whole(pre, u, function (t) { return opHint(b, t, n); });
+        return h === null ? '右邊原本是 ' + pre + '，先寫它，再寫搬過來的數。' : h || '還少了搬過來的數。';
+      },
+      why: function (u) { if (lv < 3) return opWhy(b, u); var h = whole(pre, u, function (t) { return opWhy(b, t); }); return h === null ? '右邊原本的數沒寫對' : h || '沒寫符號或沒寫完'; } });
+  }
+  function calcNum(Q, b, c, name, say) {              // 算 c − b
+    var d = c - b, B = Math.abs(b), minus = b > 0;
+    return Q.step({ k: name, ans: nn(d), keys: '', c: 'ink', ask: say,
+      hint: function (u, n) {
+        var v = num(u);
+        if (v === -d) return '數字對了。再看是正的還是負的。';
+        if (v === c + b) return '看清楚符號，這裡是「' + (minus ? '減' : '加') + '」。';
+        if (d < 0) return n > 1 ? c + '−' + c + ' 是 0，還要再減 ' + (B - c) + '。' : '從 ' + c + ' 往回數 ' + B + ' 個，會數過 0。';
+        if (B > 9) return B === 10 ? c + (minus ? ' 減 ' : ' 加 ') + '10，十位數' + (minus ? '少' : '多') + ' 1。' : '分兩次：先' + (minus ? '減' : '加') + ' 10，再' + (minus ? '減' : '加') + ' ' + (B - 10) + '。';
+        if (n > 1) { var a = [], i; for (i = 1; i < B; i++) a.push(minus ? c - i : c + i); return '數 ' + B + ' 個：' + a.concat('?').join('、'); }
+        return '從 ' + c + (minus ? ' 往回數 ' : ' 往後數 ') + B + ' 個。';
+      },
+      why: function (u) { var v = num(u); return v === -d ? '正負號錯' : v === c + b ? '加減看反' : '算錯'; } });
+  }
+  function divide(Q, a, d, sameLine) {                // x = d ÷ a，再算出來；sameLine：答案接在同一行
+    var lv = Q.lv, pre = lv === 3 ? nn(d) : '', v = d / a;
+    function h(u, n) {
+      var o = u[0];
+      if ('+−×÷'.indexOf(o) < 0) return '前面要有符號：+、−、×、÷ 選一個。';
+      if (u.slice(1) !== '' + a) return '黏著 x 的數是 ' + a + '，搬的是它。';
+      if (n > 1) return a + ' 乘 x 是 ' + nn(d) + '。知道 ' + nn(d) + '，怎麼算回 x？';
+      return o === '×' ? '左邊是 ' + a + '「乘」x。「乘」的相反是什麼？' : a + 'x 是 ' + a + '「乘」x，不是加減。「乘」的相反是什麼？';
+    }
+    function w(u) { var o = u[0]; return '+−×÷'.indexOf(o) < 0 ? '沒寫符號或沒寫完' : u.slice(1) !== '' + a ? '搬的數字寫錯' : o === '×' ? '乘搬過去沒變成除' : '乘的數用加減搬'; }
+    var s1 = { k: '搬 x 前面的數', ans: pre + '÷' + a, wide: lv === 3, keys: '+×÷', opts: ['÷' + a, '×' + a, '−' + a, '+' + a].map(function (t) { return pre + t; }), fly: 'a', c: 'mul', skip: lv === 3 ? nn(v) : '',
+      ask: ask(lv, '換 ' + a + ' 搬到右邊，變成什麼？', '再搬 x 前面的數，要怎麼寫？', '最後搬 x 前面的數，右邊寫什麼？'),
+      hint: function (u, n) { if (lv < 3) return h(u, n); if (u === a + '÷' + pre) return '要分的是 ' + pre + '，' + pre + ' 寫在前面。'; var r = whole(pre, u, function (t) { return h(t, n); }); return r === null ? '右邊原本是 ' + pre + '，先寫它，再寫搬過來的數。' : r || '還少了搬過來的數。'; },
+      why: function (u) { if (lv < 3) return w(u); if (u === a + '÷' + pre) return '乘除的順序寫反'; var r = whole(pre, u, w); return r === null ? '右邊原本的數沒寫對' : r || '沒寫符號或沒寫完'; } };
+    var s2 = { k: '除法計算', ans: nn(v), keys: '', c: 'ink', ask: ask(lv, '算出 ' + nn(d) + ' ÷ ' + a, '算出來', '算出來'),
+      hint: function (u, n) {
+        if (num(u) === -v) return '數字對了。再看是正的還是負的。';
+        if (n > 1) { var m = [], j, D = Math.abs(d); for (j = a; j <= D; j += a) m.push(j); return m.join('、') + '：數到 ' + D + ' 是第幾個？' + (v < 0 ? '再加負號。' : ''); }
+        return v < 0 ? '先算 ' + Math.abs(d) + '÷' + a + '。負的除以正的，答案是負的。' : a + ' 乘多少會是 ' + d + '？';
+      },
+      why: function (u) { return num(u) === -v ? '正負號錯' : '算錯'; } };
+    var R = Q.rows.length, i = Q.step(s1), right = lv === 3 ? [{ s: i }] : [{ t: nn(d) }, { s: i }], j;
+    var tr = lv < 3 ? ['mul', '×' + a + ' → ÷' + a] : null;
+    if (sameLine) { Q.row([{ t: 'x' }], right, tr); Q.rows[R].at = i; j = Q.step(s2); Q.steps[j].row = R; right.push({ t: '=', late: j }, { s: j, late: j }); } else {
+      Q.row([{ t: 'x' }], right, tr); Q.rows[R].at = i; j = Q.step(s2); Q.row([{ t: 'x' }], [{ s: j }]); Q.rows[R + 1].at = j;
+    }
+    Q.x = v;
+  }
+  // 從 ax + b = c 接下去：搬 b、算、除
+  function finish(Q, a, b, c, sameLine) {
+    var lv = Q.lv, i = moveNum(Q, b, c, '搬加減的數', ask(lv, sg(b) + ' 搬到右邊，變成什麼？', sg(b) + ' 搬過去要怎麼寫？', '搬走加減的數，右邊寫什麼？'));
+    Q.row([{ t: '' + a, c: 'mul' }, { t: 'x' }], lv === 3 ? [{ s: i }] : [{ t: nn(c) }, { s: i }], lv < 3 ? ['num', sg(b) + ' → ' + sg(-b)] : null); Q.rows[Q.rows.length - 1].at = i;
+    var j = calcNum(Q, b, c, '加減計算', ask(lv, '算出 ' + c + (b > 0 ? ' − ' : ' + ') + Math.abs(b), '算出來', '算出來'));
+    Q.row([{ t: '' + a, c: 'mul', id: 'a' }, { t: 'x' }], [{ s: j }]); Q.rows[Q.rows.length - 1].at = j;
+    divide(Q, a, c - b, sameLine);
+  }
+
+  /* ---------- 4-1：x + b = c ---------- */
+  function pickStep(Q, name, right, c, say) {
+    Q.step({ k: name, pick: 1, ans: right, ask: say,
+      hint: function (u) { return u === 'x' ? 'x 要留在左邊。點 x 旁邊的數。' : c + ' 已經在右邊了。點 x 旁邊的數。'; }, why: function (u) { return u === 'x' ? '選到 x' : '選到右邊的數'; } });
+  }
+  function plusMinus(q, lv) {
+    var b = q[0], c = q[1], front = q[2], Q = build(lv), B = front ? nn(b) : sg(b), i, j, s, h;
+    Q.eq = front ? B + '+x=' + c : 'x' + B + '=' + c;
+    var X = { t: front ? '+x' : 'x', pick: 'x' }, N = { t: B, c: 'num', id: 'b', pick: B };
+    Q.row(front ? [N, X] : [X, N], [{ t: '' + c, pick: '' + c }]);
+    if (lv < 3) pickStep(Q, '要搬哪個數', B, c, lv === 1 ? '左邊只留 x。哪個數要搬到右邊？點它。' : '哪個數要搬家？點它。');
+    i = moveNum(Q, b, c, '搬加減的數', ask(lv, B + ' 搬到右邊，變成什麼？', B + ' 搬過去要怎麼寫？', '左邊只留 x，右邊寫什麼？'));
+    if (front && b > 0) { s = Q.steps[i]; h = s.hint; s.hint = function (u, n) { return h(u, n).replace('左邊是 ' + sg(b) + '。', B + ' 前面沒寫符號，就是 ' + sg(b) + '。'); }; }
+    Q.row([{ t: 'x' }], lv === 3 ? [{ s: i }] : [{ t: '' + c }, { s: i }], lv < 3 ? ['num', B + ' → ' + sg(-b)] : null); Q.rows[1].at = i;
+    j = calcNum(Q, b, c, '算出答案', ask(lv, '算出 ' + c + (b > 0 ? ' − ' : ' + ') + Math.abs(b), '算出來', '算出來'));
+    Q.row([{ t: 'x' }], [{ s: j }]); Q.rows[2].at = j;
+    Q.x = c - b; Q.check = (front ? B + ' + ' + pn(Q.x) : nn(Q.x) + sp(b)) + ' = ' + c;
+    return Q;
+  }
+
+  /* ---------- 4-2：ax = c、x/a = c、1/a x = c ---------- */
+  function timesDivide(q, lv) {
+    var kind = q[0], a = q[1], c = q[2], mul = kind === 'm', Q = build(lv), A = Math.abs(a), v = mul ? c / a : c * a, C = nn(c), part = kind === 'f' ? '1/' + a : nn(a), i, j;
+    var pre = lv === 3 ? C : '', right = (mul ? '÷' : '×') + nn(a), R = { t: C, pick: C };
+    Q.eq = (mul ? part + 'x' : kind === 'd' ? 'x/' + nn(a) : part + 'x') + '=' + C;
+    Q.row(kind === 'd' ? [{ t: 'x/' + part, frac: ['x', part], c: 'mul', id: 'a', pick: part }] : [{ t: part, c: 'mul', id: 'a', pick: part }, { t: 'x', pick: 'x' }], [R]);
+    if (lv < 3) pickStep(Q, '要搬哪個數', part, C, lv === 1 ? '左邊只留 x。哪個數要搬到右邊？點它。' : '哪個數要搬家？點它。');
+    var opts = mul ? a < 0 ? [right, '÷' + A, '+' + A, '×' + nn(a)] : [right, '×' + A, '−' + A, '+' + A]
+      : kind === 'f' ? [right, '÷' + A, '−' + A, '×' + part] : a < 0 ? [right, '×' + A, '+' + A, '÷' + nn(a)] : [right, '÷' + A, '−' + A, '+' + A];
+    function h(u, n) {
+      var o = u[0], w = num(u.slice(1));
+      if ('+−×÷'.indexOf(o) < 0) return '前面要有符號：+、−、×、÷ 選一個。';
+      if (u.slice(1) === '1/' + a) return a + ' 份合起來才是一個 x。所以要乘幾？';
+      if (Math.abs(w) !== A) return 'x 旁邊的數是 ' + part + '，搬的是它。';
+      if (o === '+' || o === '−') return mul ? (a < 0 ? nn(a) + ' 是一個負數，它和 x 是「乘」，不是「減」。' : a + 'x 是 ' + a + '「乘」x，不是加減。「乘」的相反是什麼？') : kind === 'f' ? part + ' 的 x，就是 x「除以」' + a + '，不是加減。' : '分數線就是「除以」，不是加減。「除」的相反是什麼？';
+      if (o === right[0] && w === -a) return a < 0 ? 'x 旁邊是 ' + nn(a) + '，負號要一起搬。' : 'x 旁邊是 ' + a + '，沒有負號。';
+      if (n > 1) return mul ? nn(a) + ' 乘 x 是 ' + C + '。知道 ' + C + '，怎麼算回 x？' : 'x 分成 ' + A + ' 份，一份是 ' + c + '。怎麼算回 x？';
+      return mul ? '左邊是 ' + nn(a) + '「乘」x。「乘」的相反是什麼？' : kind === 'f' ? part + ' 的 x，就是 x「除以」' + a + '。「除」的相反是什麼？' : '分數線就是「除以」。「除」的相反是什麼？';
+    }
+    function y(u) {
+      var o = u[0], w = num(u.slice(1));
+      return '+−×÷'.indexOf(o) < 0 ? '沒寫符號或沒寫完' : u.slice(1) === '1/' + a ? '分數照抄，沒有倒過來' : Math.abs(w) !== A ? '搬的數字寫錯' : o === '+' || o === '−' ? '乘除的數用加減搬' : o !== right[0] ? (mul ? '乘搬過去沒變成除' : '除搬過去沒變成乘') : a < 0 ? '負號沒有一起搬' : '多寫了負號';
+    }
+    i = Q.step({ k: mul ? '搬乘的數' : '搬除的數', ans: pre + right, wide: lv === 3, keys: '+×÷', opts: opts.map(function (t) { return pre + t; }), fly: 'a', c: 'mul', skip: lv === 3 ? nn(v) : '',
+      ask: ask(lv, part + ' 搬到右邊，變成什麼？', part + ' 搬過去要怎麼寫？', '左邊只留 x，右邊寫什麼？'),
+      hint: function (u, n) { if (lv < 3) return h(u, n); if (mul && u === nn(a) + '÷' + pre) return '要分的是 ' + pre + '，' + pre + ' 寫在前面。'; var r = whole(pre, u, function (t) { return h(t, n); }); return r === null ? '右邊原本是 ' + pre + '，先寫它，再寫搬過來的數。' : r || '還少了搬過來的數。'; },
+      why: function (u) { if (lv < 3) return y(u); if (mul && u === nn(a) + '÷' + pre) return '乘除的順序寫反'; var r = whole(pre, u, y); return r === null ? '右邊原本的數沒寫對' : r || '沒寫符號或沒寫完'; } });
+    Q.row([{ t: 'x' }], lv === 3 ? [{ s: i }] : [{ t: C }, { s: i }], lv < 3 ? ['mul', (mul ? '×' : '÷') + nn(a) + ' → ' + right] : null); Q.rows[1].at = i;
+    var sum = C + ' ' + right[0] + ' ' + pn(a);
+    j = Q.step({ k: '算出答案', ans: nn(v), keys: '', c: 'ink', ask: ask(lv, '算出 ' + sum, '算出來', '算出來'),
+      hint: function (u, n) {
+        var w = num(u), m = [], z, D = Math.abs(c), sign = c < 0 && a < 0 ? '兩個都是負的，答案是正的。' : a < 0 ? '一正一負，答案是負的。' : '兩個都是正的，答案是正的。';
+        if (w === -v) return '數字對了。' + sign;
+        if (!mul && w === c + a) return '這裡是「乘」，不是加。';
+        if (n > 1 && mul) { for (z = A; z <= D; z += A) m.push(z); return m.join('、') + '：數到 ' + D + ' 是第幾個？' + (v < 0 ? '再加負號。' : ''); }
+        if (n > 1) { for (z = 1; z < c; z++) m.push(z * A); return '數 ' + c + ' 個 ' + A + '：' + m.concat('?').join('、') + (v < 0 ? '。再加負號。' : ''); }
+        return (mul ? A + ' 乘多少會是 ' + D + '？' : c + ' 個 ' + A + ' 是多少？') + (a < 0 ? sign : '');
+      },
+      why: function (u) { var w = num(u); return w === -v ? '正負號錯' : !mul && w === c + a ? '乘看成加' : '算錯'; } });
+    Q.row([{ t: 'x' }], [{ s: j }]); Q.rows[2].at = j;
+    Q.x = v; Q.check = (mul ? nn(a) + ' × ' + pn(v) : kind === 'd' ? nn(v) + ' ÷ ' + pn(a) : v + ' × ' + part) + ' = ' + C;
+    return Q;
+  }
+
+  /* ---------- 4-4：ax + b = cx + d ---------- */
+  function bothSides(q, lv) {
+    var a = q[0], b = q[1], c = q[2], d = q[3], Q = build(lv), cx = c + 'x', ax = a + 'x', i, j;
+    Q.eq = ax + (b ? sg(b) : '') + '=' + cx + sg(d);
+    Q.row([{ t: ax, pick: ax }].concat(b ? { t: sg(b), c: 'num', id: 'b', pick: sg(b) } : []), [{ t: cx, c: 'mul', id: 'cx', pick: cx }, { t: sg(d), pick: sg(d) }]);
+    function xHint(u, n) {
+      if ('+−×÷'.indexOf(u[0]) < 0) return '前面要有符號：+、−、×、÷ 選一個。';
+      if (u.indexOf('x') < 0) return '搬的是 ' + cx + '，x 要一起搬。';
+      if (u.slice(1) !== cx) return '搬的是 ' + cx + '，數字不會變。';
+      if (n > 1) return '搬過等號要變號。+' + cx + ' 搬到左邊，要變成什麼？';
+      return cx + ' 前面沒寫符號，就是 +' + cx + '。「加」的相反是什麼？';
+    }
+    function xWhy(u) { return '+−×÷'.indexOf(u[0]) < 0 ? '沒寫符號或沒寫完' : u.indexOf('x') < 0 ? 'x 沒有一起搬' : u.slice(1) !== cx ? '搬的數字寫錯' : u[0] === '+' ? 'x 搬過去沒變號' : 'x 項用乘除搬'; }
+    if (lv < 3) {
+      Q.step({ k: '哪個 x 要搬', pick: 1, ans: cx, ask: ask(lv, (b ? 'x 都放左邊，數字都放右邊。' : 'x 都放左邊。') + '哪個 x 要搬家？點它。', '哪個 x 要搬家？點它。'),
+        hint: function (u) { return u === ax ? ax + ' 已經在左邊了。找另一個 x。' : u + ' 沒有 x。先找要搬到左邊的 x。'; }, why: function (u) { return u === ax ? '選到已經在左邊的 x' : '選到數字'; } });
+      i = Q.step({ k: '搬 x', ans: '−' + cx, keys: '+×÷x', opts: ['−' + cx, '+' + cx, '−' + c, '÷' + cx], fly: 'cx', c: 'mul', ask: ask(lv, cx + ' 搬到左邊，變成什麼？', cx + ' 搬過去要怎麼寫？'), hint: xHint, why: xWhy });
+      if (b) {
+        j = moveNum(Q, b, d, '搬數字', ask(lv, '換 ' + sg(b) + ' 搬到右邊，變成什麼？', '換 ' + sg(b) + ' 搬到右邊，要怎麼寫？'));
+        Q.steps[j].row = Q.steps[i].row;
+      }
+      Q.row([{ t: ax }, { s: i }], [{ t: nn(d) }].concat(b ? { s: j } : []), ['num', cx + ' → −' + cx].concat(b ? sg(b) + ' → ' + sg(-b) : []));
+    } else {
+      i = Q.step({ k: '搬 x', ans: ax + '−' + cx, wide: 1, keys: '+×÷x', opts: [ax + '−' + cx, ax + '+' + cx, ax + sg(b), ax + '−' + c], skip: xx(a - c), c: 'mul', ask: 'x 都放左邊，左邊寫什麼？',
+        hint: function (u, n) {
+          var ts = terms(u);
+          if (ts && ts.some(function (t) { return !t.x && Math.abs(t.n) === Math.abs(b); })) return sg(b) + ' 沒有 x，要搬到右邊。左邊只放 x。';
+          var h = whole(ax, u, function (t) { return xHint(t, n); }); return h === null ? '左邊原本是 ' + ax + '，先寫它，再寫搬過來的 x。' : h || '還少了搬過來的 x。';
+        },
+        why: function (u) { var ts = terms(u); if (ts && ts.some(function (t) { return !t.x && Math.abs(t.n) === Math.abs(b); })) return '數字留在左邊'; var h = whole(ax, u, xWhy); return h === null ? '左邊原本的 x 沒寫對' : h || '沒寫符號或沒寫完'; } });
+      j = moveNum(Q, b, d, '搬數字', '數字都放右邊，右邊寫什麼？'); Q.steps[j].row = Q.steps[i].row;
+      Q.row([{ s: i }], [{ s: j }]);
+    }
+    Q.rows[1].at = i;
+    i = Q.step({ k: 'x 合併', ans: xx(a - c), keys: 'x', c: 'mul', ask: ask(lv, '左邊合起來，' + ax + ' − ' + cx + ' 是多少？', '左邊合起來', '左邊合起來'), hint: likeHint(a, -c), why: likeWhy(a, -c) });
+    if (b) { j = calcNum(Q, b, d, '數字計算', ask(lv, '右邊算出 ' + d + (b > 0 ? ' − ' : ' + ') + Math.abs(b), '右邊算出來', '右邊算出來')); Q.steps[j].row = Q.steps[i].row; }
+    Q.row([{ s: i, id: 'a', part: '' + (a - c) }], [b ? { s: j } : { t: nn(d) }]); Q.rows[2].at = i;
+    divide(Q, a - c, d - b);
+    Q.check = '左邊 ' + a + ' × ' + pn(Q.x) + (b ? sp(b) : '') + ' = ' + nn(a * Q.x + b) + '，右邊 ' + c + ' × ' + pn(Q.x) + sp(d) + ' = ' + nn(c * Q.x + d);
+    return Q;
+  }
+  function sp(n) { return (n < 0 ? ' − ' : ' + ') + Math.abs(n); }
+  // p 個 x 和 q 個 x 合起來
+  function likeHint(p, q, con) {
+    var P = Math.abs(p), R = Math.abs(q);
+    return function (u, n) {
+      var v = u.slice(-1) === 'x' ? one(terms(u), true) : null;
+      if (v === null) return '算的是 x，後面要寫 x。';
+      if (con && (v === p + q + con || v === p + con || v === q + con)) return nn(con) + ' 沒有 x，不能和 x 合在一起。';
+      if (v === p - q) return '看清楚符號，這裡是「' + (q < 0 ? '減' : '加') + '」。';
+      if (n > 1) return '只算 x 前面的數：' + P + (q < 0 ? '−' : '+') + R + '。';
+      if (R === 1 || P === 1) return 'x 就是 1 個 x。' + P + ' 個 x' + (q < 0 ? '拿走 ' : '再加 ') + R + ' 個 x，是幾個？';
+      return P + ' 個 x' + (q < 0 ? '拿走 ' : '再加 ') + R + ' 個 x，是幾個 x？';
+    };
+  }
+  function likeWhy(p, q, con) { return function (u) { var v = u.slice(-1) === 'x' ? one(terms(u), true) : null; return v === null ? '忘了寫 x' : con && (v === p + q + con || v === p + con || v === q + con) ? '把數字也合併進 x' : v === p - q ? '加減看反' : 'x 的個數算錯'; }; }
+
+  /* ---------- 去括號 ---------- */
+  // m(kx + b)：每一項都要乘。整個括號一起寫
+  function openHint(m, k, b) {
+    return function (u, n) {
+      var ts = terms(u), X = one(ts, true), N = one(ts, false);
+      if (X === null) return u.indexOf('x') < 0 ? '括號裡有 x，' + m + ' 乘 ' + xx(k) + ' 後面要有 x。' : '括號裡有兩項，乘完也是兩項。';
+      if (N === null) return '括號裡還有 ' + sg(b) + '，' + m + ' 也要乘它。';
+      if (X === m * k && N === -m * b) return '看清楚括號裡是 ' + sg(b) + '。';
+      if (n > 1) return '分兩次算：' + m + ' × ' + xx(k) + '，還有 ' + m + ' × ' + Math.abs(b) + '。';
+      if (X === m * k && N === b) return '只乘到 x。外面的 ' + m + ' 也要乘 ' + Math.abs(b) + '。';
+      if (X === k) return xx(k) + ' 也要乘 ' + m + '。';
+      if (N === m + b || X === m + k) return '是「乘」進去，不是加。';
+      return (X !== m * k ? m + ' × ' + xx(k) : m + ' × ' + Math.abs(b)) + ' 是多少？再算一次。';
+    };
+  }
+  function openWhy(m, k, b) {
+    return function (u) {
+      var ts = terms(u), X = one(ts, true), N = one(ts, false);
+      return X === null || N === null ? '少寫一項' : X === m * k && N === b ? '第二項沒有乘' : X === k ? 'x 沒有乘' : N === -m * b ? '正負號錯' : N === m + b || X === m + k ? '該乘的用加的' : '乘法算錯';
+    };
+  }
+
+  /* ---------- 5-1：a(kx + b) = c ---------- */
+  function bracket(q, lv) {
+    var m = q[0], k = q[1], b = q[2], c = q[3], Q = build(lv), i, j;
+    Q.eq = m + '(' + xx(k) + sg(b) + ')=' + c;
+    Q.row([{ t: '' + m, c: 'mul', id: 'm' }, { t: '(' }, { t: xx(k), id: 'in1' }, { t: sg(b), id: 'in2' }, { t: ')' }], [{ t: '' + c }]);
+    if (lv === 1) {
+      i = Q.step({ k: '乘括號第一項', ans: xx(m * k), keys: 'x', opts: [xx(m * k), 'x', '' + m, xx(m + k)], fly: 'm', on: 'in1', c: 'mul', ask: '去括號：' + m + ' 乘 ' + xx(k) + '，是多少？',
+        hint: function (u, n) { return n > 1 ? m + ' 個 x 合在一起，怎麼寫？' : u === 'x' ? '外面的 ' + m + ' 要乘進去，不能不見。' : u.indexOf('x') < 0 ? 'x 不見了。' : '是 ' + m + '「乘」' + xx(k) + '，不是加。'; },
+        why: function (u) { return u === 'x' ? 'x 沒有乘' : u.indexOf('x') < 0 ? '忘了寫 x' : '該乘的用加的'; } });
+      j = Q.step({ k: '乘括號第二項', ans: sg(m * b), keys: '+', opts: [sg(m * b), sg(b), sg(m + b), sg(-m * b)], fly: 'm', on: 'in2', c: 'num', ask: '括號裡還有 ' + sg(b) + '，' + m + ' 乘進去變成什麼？',
+        hint: function (u, n) { return n > 1 ? m + ' × ' + Math.abs(b) + ' 是多少？前面的符號照括號裡的。' : u === sg(b) ? '外面的 ' + m + ' 也要乘 ' + Math.abs(b) + '，不能漏掉。' : u === sg(-m * b) ? '看清楚括號裡是 ' + sg(b) + '。' : '是「乘」進去，不是加。'; },
+        why: function (u) { return u === sg(b) ? '第二項沒有乘' : u === sg(-m * b) ? '正負號錯' : '該乘的用加的'; } });
+      Q.steps[j].row = 1; Q.row([{ s: i }, { s: j, id: 'b' }], [{ t: '' + c }]);
+    } else {
+      i = Q.step({ k: '去括號', ans: xx(m * k) + sg(m * b), wide: 1, keys: '+x', opts: [xx(m * k) + sg(m * b), xx(m * k) + sg(b), xx(k) + sg(m * b), xx(m * k) + sg(-m * b)], c: 'ink', ask: ask(lv, '', '去括號，左邊變成什麼？', '先去括號，左邊寫什麼？'), hint: openHint(m, k, b), why: openWhy(m, k, b) });
+      Q.row([{ s: i, id: 'b', part: sg(m * b) }], [{ t: '' + c }]);
+    }
+    Q.rows[1].at = i;
+    finish(Q, m * k, m * b, c);
+    Q.check = m + ' × (' + (k > 1 ? k + ' × ' : '') + Q.x + sp(b) + ') = ' + c;
+    return Q;
+  }
+
+  /* ---------- 5-2：a(x + b) + ex = c、px −(kx + b) = c ---------- */
+  function outside(q, lv) {
+    var Q = build(lv), c = q[4], plus = q[0] === '+', p, r, b, i, m, k, e, O;
+    if (plus) {
+      m = q[1]; b = q[2]; e = q[3]; p = m; r = e; O = m * b;
+      Q.eq = m + '(x' + sg(b) + ')' + sx(e) + '=' + c;
+      Q.row([{ t: '' + m, c: 'mul', id: 'm' }, { t: '(' }, { t: 'x' }, { t: sg(b) }, { t: ')' }, { t: sx(e) }], [{ t: '' + c }]);
+      i = Q.step({ k: '去括號', ans: xx(m) + sg(O), wide: 1, keys: '+x', opts: [xx(m) + sg(O), xx(m) + sg(b), 'x' + sg(O), xx(m) + sg(-O)], fly: 'm', c: 'ink',
+        ask: ask(lv, '先去括號，' + m + ' 乘進去變成什麼？', '先去括號，變成什麼？', '先去括號，變成什麼？'), hint: openHint(m, 1, b), why: openWhy(m, 1, b) });
+      Q.row([{ s: i }, { t: sx(e) }], [{ t: '' + c }]);
+      Q.check = m + ' × (';
+    } else {
+      p = q[1]; k = q[2]; b = q[3]; r = -k; O = -b;
+      Q.eq = p + 'x−(' + xx(k) + sg(b) + ')=' + c;
+      Q.row([{ t: p + 'x' }, { t: '−', c: 'mul', id: 'm' }, { t: '(' }, { t: xx(k) }, { t: sg(b) }, { t: ')' }], [{ t: '' + c }]);
+      i = Q.step({ k: '去括號', ans: '−' + xx(k) + sg(O), wide: 1, keys: '+x', opts: ['−' + xx(k) + sg(O), '−' + xx(k) + sg(b), '+' + xx(k) + sg(O), '+' + xx(k) + sg(b)], fly: 'm', c: 'ink',
+        ask: ask(lv, '先去括號。括號前面是 −，變成什麼？', '先去括號，變成什麼？', '先去括號，變成什麼？'),
+        hint: function (u, n) {
+          var ts = terms(u), X = one(ts, true), N = one(ts, false);
+          if (X === null || N === null) return '括號裡有兩項：' + xx(k) + ' 和 ' + sg(b) + '，都要寫。';
+          if (Math.abs(X) !== k || Math.abs(N) !== Math.abs(b)) return '括號前面只有 −，數字不會變，只變符號。';
+          if (n > 1) return '−( ) 就是把裡面都反過來：' + xx(k) + ' 反過來？' + sg(b) + ' 反過來？';
+          if (X === -k) return '只變了第一項。' + sg(b) + ' 也要變號。';
+          if (N === -b) return xx(k) + ' 也要變號。' + xx(k) + ' 前面沒寫符號，就是 +。';
+          return '括號前面是 −，拿掉括號，每一項都要變號。';
+        },
+        why: function (u) { var ts = terms(u), X = one(ts, true), N = one(ts, false); return X === null || N === null ? '少寫一項' : Math.abs(X) !== k || Math.abs(N) !== Math.abs(b) ? '數字抄錯' : X === -k ? '第二項沒有變號' : N === -b ? '第一項沒有變號' : '去括號都沒變號'; } });
+      Q.row([{ t: p + 'x' }, { s: i }], [{ t: '' + c }]);
+    }
+    Q.rows[1].at = i;
+    var a = p + r, lh = likeHint(p, r, O), lw = likeWhy(p, r, O);
+    if (lv < 3) {
+      i = Q.step({ k: 'x 合併', ans: xx(a), keys: 'x', c: 'mul', ask: ask(lv, '把有 x 的合起來，' + xx(p) + (r < 0 ? ' − ' : ' + ') + xx(Math.abs(r)) + ' 是多少？', '把有 x 的合起來'), hint: lh, why: lw });
+      Q.row([{ s: i }, { t: sg(O), c: 'num', id: 'b' }], [{ t: '' + c }]);
+    } else {
+      i = Q.step({ k: 'x 合併', ans: xx(a) + sg(O), wide: 1, keys: '+x', opts: [xx(a) + sg(O), xx(p - r) + sg(O), xx(a + O), xx(a) + sg(-O)], c: 'ink', ask: '把有 x 的合起來，左邊寫什麼？',
+        hint: function (u, n) {
+          var ts = terms(u), X = one(ts, true), N = one(ts, false);
+          if (X !== null && N === null) return X === a ? '還有 ' + sg(O) + '，要一起寫下來。' : lh(xx(X), n);
+          if (X === null) return (ts || []).length > 2 ? '有 x 的還有兩個，合成一個。' : '左邊要有 x。';
+          if (X !== a) return lh(xx(X), n);
+          return sg(O) + ' 沒有 x，照抄下來就好。';
+        },
+        why: function (u) { var ts = terms(u), X = one(ts, true), N = one(ts, false); return X === null ? '還沒合併' : X !== a ? lw(xx(X)) : N === null ? '少寫一項' : '數字抄錯'; } });
+      Q.row([{ s: i, id: 'b', part: sg(O) }], [{ t: '' + c }]);
+    }
+    Q.rows[2].at = i;
+    finish(Q, a, O, c, true);
+    Q.check = plus ? q[1] + ' × (' + Q.x + sp(b) + ')' + (e > 1 ? ' + ' + e + ' × ' + Q.x : ' + ' + Q.x) + ' = ' + c : p + ' × ' + Q.x + ' − (' + k + ' × ' + Q.x + sp(b) + ') = ' + c;
+    return Q;
+  }
+
+  function level(page) { return PAGES[page].level || LEVEL; }
+  function get(page, set, i) { return PAGES[page].make(PAGES[page].sets[set][i], level(page)[i]); }
+  function neat(t) { return String(t).replace(/([+−×÷\/])−(\d+)/g, '$1(−$2)'); }      // 給老師看的：16÷−4 → 16÷(−4)
+  return { PAGES: PAGES, level: level, neat: neat, get: get, same: same, terms: terms };
+}));
+</script>
+<script>
+/* ========== 畫面和操作（不用改） ========== */
+(function () {
+  'use strict';
+  var E = window.EqMove, PAGE = document.body.dataset.page, P = E.PAGES[PAGE], LEVEL = E.level(PAGE), N = LEVEL.length;
+  var NAME = P.title, KEY = 'step-math-' + PAGE, MAX_EXTRA = 2;
+  var $ = function (id) { return document.getElementById(id); };
+  function el(cls, html, tag) { var e = document.createElement(tag || 'span'); e.className = cls; e.innerHTML = html || ''; return e; }
+
+  document.body.insertAdjacentHTML('afterbegin', '<header class="top"><h1>' + P.head.replace(/x/g, '<span class="x">x</span>') + '</h1><div class="dots" id="dots" role="img"></div></header>' +
+    '<main class="sheet"><div class="rows r' + P.rows + '" id="rows"></div></main>' +
+    '<section class="desk" id="desk"><div class="say" id="say" aria-live="polite"></div><div class="dock" id="dock"></div></section>');
+
+  // 把式子排好看：符號前後留空、× ÷ 後面的負數加括號
+  function frac(a, b) { return '<span class="fr"><span>' + a + '</span><span>' + b + '</span></span>'; }
+  function show(s) {
+    var out = '', m = String(s).replace(/([+−÷×])−(\d*)/g, '$1(−$2)'), i, ch, prev, f;
+    for (i = 0; i < m.length; i++) {
+      f = /^(x|\d+)\/(−?\d+)/.exec(m.slice(i)); if (f) { out += frac(show(f[1]), f[2]); i += f[0].length - 1; continue; }      // 分數
+      ch = m[i]; prev = m[i - 1];
+      if (ch === 'x') out += '<span class="x">x</span>';
+      else if ('+−×÷='.indexOf(ch) >= 0 && i > 0 && prev !== '(') out += '<span class="op">' + ch + '</span>';
+      else out += ch;
+    }
+    return out;
+  }
+  function tail(s) { return show(' ' + s).trim(); }          // 接在別的東西後面
+
+  /* ---------- 進度：存在這個分頁，重新整理會接著做 ---------- */
+  var store = window.sessionStorage;
+  var S, busy = false, input = '', wrong = false, review = null, timer = 0;
+  function save() { try { store.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+  function load() {
+    try { var s = JSON.parse(store.getItem(KEY)); if (s && s.list && s.list[s.pos] && s.list.filter(function (it) { return !it.extra; }).length === N) return s; } catch (e) {}      // 題數改過就重新開始
+    var set = 0; try { set = +store.getItem(KEY + '-set') || 0; } catch (e) {}
+    return { set: set, list: LEVEL.map(function (_, i) { return { i: i }; }), pos: 0, step: 0, fails: 0, missed: 0, extra: 0, tries: [], run: Date.now().toString(36) + Math.random().toString(36).slice(2, 6) };
+  }
+  var C;      // 現在這一題
+  function open() { var it = S.list[S.pos]; C = E.get(PAGE, it.extra ? 1 - S.set : S.set, it.i); C.i = it.i; C.extra = it.extra; }
+  function now() { return C.steps[S.step]; }
+  function choosing(s) { return !s.pick && !!s.opts && (C.lv === 1 || S.fails >= 3); }
+
+  /* ---------- 算式 ---------- */
+  function slot(s, first) {
+    var e = el('slot' + (s.wide ? ' w' : '') + (input ? ' typing' : '') + (wrong ? ' bad shake' : ''), input ? (first ? show(input) : tail(input)) : '<span class="q">?</span>');
+    e.id = 'slot'; return e;
+  }
+  function side(Q, segs, step, row) {
+    var box = el(''), col = Q.lv < 3 && (row || Q.lv === 1), k = Q.steps[step];
+    segs.forEach(function (g, n) {
+      if (g.late && step < g.late) return;
+      var f = n === 0, e, t, c;
+      if (g.s !== undefined && step <= g.s) { box.appendChild(step === g.s ? slot(Q.steps[g.s], f) : el('slot wait' + (Q.steps[g.s].wide ? ' w' : ''))); return; }
+      t = g.s !== undefined ? Q.steps[g.s].ans : g.t; c = g.c || (g.s !== undefined ? Q.steps[g.s].c : '');
+      if (g.frac) {                                            // x/5：分母才是要搬的數
+        var tap = k && k.pick, one = function (u, cls) { var b = el(cls + (tap ? ' tap' + (Q.lv === 2 ? ' quiet' : '') : ''), show(u), tap ? 'button' : 'span'); if (tap) { b.type = 'button'; b.dataset.pick = u; } return b; };
+        e = el('fr'); e.appendChild(one(g.frac[0], '')); e.appendChild(one(g.frac[1], g.c + (col ? ' c' : ''))); e.lastChild.dataset.id = g.id;
+      } else if (k && k.pick && g.pick) {
+        e = el('tap ' + (c || '') + (col ? ' c' : '') + (Q.lv === 2 ? ' quiet' : ''), n && /^[+−]/.test(t) ? t[0] + ' ' + show(t.slice(1)) : show(t), 'button'); e.type = 'button'; e.dataset.pick = g.pick;
+      } else {
+        e = el((c || '') + (col && c ? ' c' : '') + (g.s !== undefined && step === g.s + 1 && !review ? ' fresh' : '') + (k && Q.lv === 1 && k.on && k.on === g.id ? ' on' : ''), f ? show(t) : tail(t));
+        if (g.part && t !== g.part) {                          // 這一段裡面，之後要搬走的只有一部分
+          var at = t.lastIndexOf(g.part); if (at === 0) e.innerHTML = '<span data-id="' + g.id + '">' + show(g.part) + '</span>' + show(t.slice(g.part.length)); else e.innerHTML = show(t.slice(0, at)) + '<span data-id="' + g.id + '">' + tail(g.part) + '</span>';
+        } else if (g.id) e.dataset.id = g.id;
+      }
+      box.appendChild(e);
+    });
+    return box;
+  }
+  function drawRows(Q, step, marks) {
+    var box = $('rows'); box.innerHTML = '';
+    for (var n = 0; n < P.rows; n++) {
+      var R = Q.rows[n], r = el('row', '', 'div'), on = R && (n === 0 || step >= R.at);
+      if (on) {
+        var m = marks && marks[n], done = !Q.steps.some(function (s, i) { return s.row === n && i >= step && s.k !== '除法計算'; });
+        if (m) r.appendChild(el('trace err', m.join('<br>')));
+        else if (!marks && R.trace && done) r.appendChild(el('trace ' + R.trace[0], R.trace.slice(1).map(tail).join('<br>')));
+        var L = side(Q, R.l, step, n), G = side(Q, R.r, step, n); L.className = 'l'; G.className = 'r';
+        r.appendChild(L); r.appendChild(el('e', '=')); r.appendChild(G);
+      }
+      box.appendChild(r);
+    }
+    // 小註記放左邊；會壓到算式就改放右邊，兩邊都放不下就不顯示（錯題的紅字改成縮小）
+    [].forEach.call(box.querySelectorAll('.trace'), function (t) {
+      var g = document.createRange(), row = t.parentNode, a, b, w = t.getBoundingClientRect();
+      g.selectNodeContents(row.querySelector('.l')); a = g.getBoundingClientRect(); if (w.right + 4 <= a.left) return;
+      g.selectNodeContents(row.querySelector('.r')); b = g.getBoundingClientRect();
+      if (b.right + 4 + w.width + 8 <= row.getBoundingClientRect().right) t.classList.add('end'); else if (t.classList.contains('err')) t.classList.add('small'); else t.remove();
+    });
+  }
+  function drawDots() {
+    $('dots').innerHTML = S.list.map(function (it, n) { return '<i class="' + (it.extra ? 'more ' : '') + (n < S.pos || S.finished ? 'done' : n === S.pos ? 'now' : '') + '"></i>'; }).join('');
+    $('dots').setAttribute('aria-label', '第 ' + (S.pos + 1) + ' 題，共 ' + S.list.length + ' 題');
+  }
+
+  /* ---------- 手邊：問句和按鍵 ---------- */
+  function say(t, cls) { var s = $('say'); s.className = 'say ' + (cls || ''); s.innerHTML = '<span>' + String(t).replace(/(\d+)\/(\d+)/g, function (_, a, b) { return frac(a, b); }).replace(/x/g, '<span class="x">x</span>') + '</span>'; }
+  function lock(ms) { busy = true; $('dock').classList.add('lock'); clearTimeout(timer); timer = setTimeout(function () { busy = false; $('dock').classList.remove('lock'); }, ms); }
+  function buttons(list) {
+    var p = el('picks', '', 'div');
+    list.forEach(function (b) { var e = el('big ' + b.c, b.t, 'button'); e.type = 'button'; if (b.v) e.dataset.v = b.v; e.disabled = !!b.off; e.onclick = b.f; p.appendChild(e); });
+    $('dock').innerHTML = ''; $('dock').appendChild(p);
+  }
+  var KEYS = [['1','k1'],['2','k2'],['3','k3'],['4','k4'],['5','k5'],['6','k6'],['7','k7'],['8','k8'],['9','k9'],['0','k0'],['+','kp'],['−','km'],['×','kt'],['÷','kd'],['x','kx'],['⌫','kb'],['確定','ok']];
+  function allowed(s, k) { return '+×÷x'.indexOf(k) < 0 || s.keys.indexOf(k) >= 0; }
+  function pad(s) {
+    var p = el('pad', '', 'div');
+    KEYS.forEach(function (k) {
+      var b = el(k[1] === 'ok' ? 'ok' : isNaN(k[0]) ? 'sym' : '', k[0] === 'x' ? '<span class="x">x</span>' : k[0], 'button');
+      b.type = 'button'; b.style.gridArea = k[1]; b.dataset.k = k[0]; if (k[0] === '⌫') b.setAttribute('aria-label', '刪一格');
+      b.disabled = !allowed(s, k[0]); b.onclick = function () { press(k[0]); }; p.appendChild(b);
+    });
+    $('dock').innerHTML = ''; $('dock').appendChild(p);
+  }
+  // 每次重新排：答錯後位置會換，不能靠位置刪去
+  function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+
+  function render(keep) {
+    var s = now(); drawDots(); drawRows(C, S.step); $('desk').classList.toggle('solo', !!(s && s.pick));
+    if (!s) {
+      say('把 ' + (C.x < 0 ? '−' : '') + Math.abs(C.x) + ' 放回去：' + C.check + ' ✓', 'good');
+      buttons([{ t: S.pos === S.list.length - 1 ? '完成' : '下一題', c: 'go', f: next }]); return;
+    }
+    if (!keep) say((C.extra && !S.step ? '再練一題像剛才的。' : C.i === N - 1 && !S.step ? '★ 挑戰題：' : '') + s.ask);
+    if (s.pick) { $('dock').innerHTML = ''; return; }
+    if (!choosing(s)) return pad(s);
+    var long = s.opts.some(function (o) { return o.length > 3; });
+    buttons(shuffle(s.opts).map(function (o) { return { t: s.wide ? show(o) : tail(o), c: long ? 'txt' : '', v: o, f: function () { if (!busy) { input = o; check(); } } }; }));
+  }
+
+  /* ---------- 作答 ---------- */
+  function refill() {      // 只重畫空格
+    var o = $('slot'); if (!o) return; var e = slot(now(), !o.previousSibling); o.replaceWith(e);
+  }
+  function press(k) {
+    var s = now(); if (busy || review || S.finished || !s || s.pick || choosing(s) || !allowed(s, k)) return;
+    if (k === '確定') { if (input && !wrong) check(); return; }
+    if (wrong) { wrong = false; input = ''; }
+    if (k === '⌫') input = input.slice(0, -1); else if (input.length < 9) input += k;
+    refill();
+  }
+  function check() {
+    var s = now(), u = input;
+    if (E.same(u, s.ans)) return advance();
+    if (s.skip && u === s.skip) { wrong = false; input = ''; render(); say('算對了！先把「怎麼算」寫出來，下一行再寫答案。', 'good'); return; }
+    miss(u); wrong = true; render(true); say(s.hint(u, S.fails), 'bad');
+    if (choosing(s)) setTimeout(function () { if (wrong) { wrong = false; input = ''; refill(); } }, 1700);
+    lock(1800);
+  }
+  function miss(u) { S.fails++; if (S.fails === 1) S.missed++; if (!C.extra && S.fails <= 3) S.tries.push({ i: C.i, s: S.step, u: u, first: S.fails === 1 }); save(); }
+  function advance() {
+    S.step++; S.fails = 0; input = ''; wrong = false;
+    var s = now(), from = s && s.fly && C.lv < 3 ? [].slice.call(document.querySelectorAll('[data-id="' + s.fly + '"],[data-pick]')).filter(function (e) { return S.step === 1 && C.steps[0].pick ? e.dataset.pick === C.steps[0].ans : e.dataset.id === s.fly; }).pop() : null;
+    if (!s && S.missed >= 2 && !C.extra && S.extra < MAX_EXTRA) { S.extra++; S.list.splice(S.pos + 1, 0, { i: C.i, extra: 1 }); }
+    var a = from && from.getBoundingClientRect(), html = from && from.innerHTML;
+    save(); render();
+    // 要搬的東西如果是這一步才寫出來的，重畫後才找得到
+    if (s && s.fly && C.lv < 3 && !from) { from = [].slice.call(document.querySelectorAll('[data-id="' + s.fly + '"]')).pop(); if (from) { a = from.getBoundingClientRect(); html = from.innerHTML; } }
+    lock(from ? fly(a, html, s.fly === 'b' ? 'num' : 'mul') : 250);
+  }
+  // 數字真的飛過去，落在空格裡，等學生決定它變成什麼
+  function fly(a, html, cls) {
+    var to = $('slot'); if (!to || !to.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return 250;
+    var b = to.getBoundingClientRect(), g = el('fly ' + cls, html), T = 850;
+    g.style.fontSize = getComputedStyle(to).fontSize; g.style.left = a.left + 'px'; g.style.top = a.top + 'px'; document.body.appendChild(g);
+    var dx = b.left + b.width / 2 - a.left - a.width / 2, dy = b.top + b.height / 2 - a.top - a.height / 2, up = Math.min(46, a.top - 4); to.style.visibility = 'hidden';
+    g.animate([{ transform: 'translate(0,0)' }, { transform: 'translate(' + dx * .5 + 'px,' + -up + 'px) scale(1.12)', offset: .5 }, { transform: 'translate(' + dx + 'px,' + dy + 'px)', offset: .85 }, { transform: 'translate(' + dx + 'px,' + dy + 'px) rotateX(90deg)' }], { duration: T, easing: 'cubic-bezier(.4,0,.3,1)' });
+    setTimeout(function () { g.remove(); to.style.visibility = ''; to.classList.add('fresh'); }, T);
+    return T + 100;
+  }
+  $('rows').addEventListener('click', function (e) {
+    var s = now(); if (busy || review || S.finished || !s || !s.pick) return;
+    var b = e.target.closest('[data-pick]'); if (!b) return;
+    if (b.dataset.pick === s.ans) return advance();
+    miss(b.dataset.pick); say(s.hint(b.dataset.pick, S.fails), 'bad'); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); lock(1800);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('[data-sped-completion-modal]')) return;
+    var k = { '-': '−', '*': '×', '/': '÷', Backspace: '⌫', Enter: '確定', X: 'x' }[e.key] || e.key, f = document.activeElement;
+    if (e.key === 'Enter' && f && f.tagName === 'BUTTON' && !f.dataset.k) return;
+    if (KEYS.some(function (x) { return x[0] === k; })) { e.preventDefault(); press(k); }
+  });
+  function next() {
+    if (busy) return;
+    if (S.pos === S.list.length - 1) return finish();
+    S.pos++; S.step = 0; S.fails = 0; S.missed = 0; save(); open(); render(); lock(300);
+  }
+
+  /* ---------- 完成、錯題 ---------- */
+  function retry() { try { store.setItem(KEY + '-set', 1 - S.set); store.removeItem(KEY); } catch (e) {} location.reload(); }
+  function finish() {
+    if (S.finished) return; S.finished = true; drawDots();
+    try { store.removeItem(KEY); store.setItem(KEY + '-set', 1 - S.set); } catch (e) {}
+    var qs = LEVEL.map(function (_, i) { return E.get(PAGE, S.set, i); }), total = qs.reduce(function (n, q) { return n + q.steps.length; }, 0);
+    var firsts = S.tries.filter(function (t) { return t.first; }), wl = firsts.map(function (t) { return t.i; }).filter(function (i, n, a) { return a.indexOf(i) === n; });
+    var look = function () { review = { l: wl, n: 0 }; drawReview(); };
+    say(N + ' 題都做完了！第一次就答對 ' + (total - firsts.length) + ' 格，全部 ' + total + ' 格', 'good');
+    buttons([{ t: '再做一次', c: 'go', f: retry }].concat(wl.length ? [{ t: '看錯題', c: 'txt', f: look }] : []));
+    try {      // 成績存在這台裝置：看第一次答對幾個，多練的題不算
+      var log = JSON.parse(localStorage.getItem('interactive_math_records') || '[]');
+      log.push({ title: NAME, right: total - firsts.length, total: total, date: new Date().toISOString(), wrong: firsts.map(function (t) { var s = qs[t.i].steps[t.s]; return { q: E.neat(qs[t.i].eq), step: s.k, wrote: E.neat(t.u), answer: E.neat(s.ans), why: s.why(t.u) }; }) });
+      localStorage.setItem('interactive_math_records', JSON.stringify(log.slice(-100)));
+    } catch (e) {}
+  }
+  function drawReview() {
+    var i = review.l[review.n], Q = E.get(PAGE, S.set, i), m = {};
+    S.tries.forEach(function (t) { if (t.i !== i || !t.first) return; var s = Q.steps[t.s], r = s.pick ? 0 : s.row; (m[r] = m[r] || []).push((s.pick ? '點 ' : '') + show(t.u)); });
+    $('desk').classList.remove('solo'); drawRows(Q, Q.steps.length, m); say('第 ' + (i + 1) + ' 題：紅色是你第一次的答案。');
+    buttons([{ t: '上一題', c: 'txt', off: !review.n, f: function () { review.n--; drawReview(); } },
+      review.n < review.l.length - 1 ? { t: '下一題', c: 'txt', f: function () { review.n++; drawReview(); } } : { t: '再做一次', c: 'go txt', f: retry }]);
+  }
+  S = load(); open(); render();
+}());
+document.title = EqMove.PAGES[document.body.dataset.page].head;
+document.body.insertAdjacentHTML('beforeend', '<div class="credit">© 2026 米克師｜僅供教學使用</div>');
+</script>
+</body>
+</html>
